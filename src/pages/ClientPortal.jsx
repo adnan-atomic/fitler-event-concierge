@@ -247,7 +247,7 @@ function ChangesPage({ token, data, reload }) {
             <div style={{ marginTop: 14 }}>
               <label className="field"><span>Add an AV package</span></label>
               <div className="row" style={{ gap: 6 }}>
-                {avAvailable.map((a) => <button type="button" key={a} className={`chip ${avAdd.includes(a) ? 'on' : ''}`} disabled={busy} onClick={() => setAvAdd((x) => (x.includes(a) ? x.filter((y) => y !== a) : [...x, a]))}>{avAdd.includes(a) ? '✓ ' : '+ '}{a}</button>)}
+                {avAvailable.map((a) => <button type="button" key={a} className={`chip ${avAdd.includes(a) ? 'on' : ''}`} disabled={busy} onClick={() => setAvAdd((x) => (x.includes(a) ? x.filter((y) => y !== a) : [...x, a]))}>{avAdd.includes(a) ? '✓ ' : '+ '}{a.replace(/\s*\(per [^)]*\)/i, '')}</button>)}
               </div>
             </div>
           )}
