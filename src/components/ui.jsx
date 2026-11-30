@@ -70,7 +70,7 @@ export function BeoView({ beo, changed = [] }) {
       </div>
       <div className="beo-sec grid2" style={{ gap: 16 }}>
         <div className={hit('menu') ? 'changed' : ''} style={{ padding: 4 }}><h4>Menu</h4>{beo.menu?.style}
-          {beo.menu?.courses && <div style={{ marginTop: 4 }}>{Object.entries(beo.menu.courses).map(([c, v]) => <div key={c} className="small">{c}: <b>{v}</b></div>)}</div>}
+          {beo.menu?.courses && <div style={{ marginTop: 4 }}>{Object.entries(beo.menu.courses).sort(([a], [b]) => (['Starter', 'Main', 'Dessert'].indexOf(a) + 1 || 9) - (['Starter', 'Main', 'Dessert'].indexOf(b) + 1 || 9)).map(([c, v]) => <div key={c} className="small">{c}: <b>{v}</b></div>)}</div>}
           <div className="small muted">{beo.menu?.notes}</div>
           <h4 style={{ marginTop: 12 }}>Bar</h4>{beo.bar}</div>
         <div className={hit('dietary') ? 'changed' : ''} style={{ padding: 4, borderRadius: 6 }}>

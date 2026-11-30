@@ -189,7 +189,8 @@ const fmtWhen = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric
 function ChangesPage({ token, data, reload }) {
   const d = data.details || {};
   const opts = data.change_options || { courses: {}, av: [] };
-  const courseNames = Object.keys(d.courses || {});
+  const ORDER = ['Starter', 'Main', 'Dessert'];
+  const courseNames = Object.keys(d.courses || {}).sort((a, b) => (ORDER.indexOf(a) + 1 || 9) - (ORDER.indexOf(b) + 1 || 9));
   const [guests, setGuests] = useState(d.guests ?? '');
   const [courses, setCourses] = useState({ ...(d.courses || {}) });
   const [avAdd, setAvAdd] = useState([]);
