@@ -199,6 +199,9 @@ function normalizeMismatch(m) {
   else if (/diet|vegan|vegetarian|gluten|nut|kosher|halal|dairy|shellfish|allerg/i.test(text)) {
     const need = DIET_NEEDS.find((d) => text.includes(d.toLowerCase().split(/[ -]/)[0])) || 'Other dietary';
     field = `Dietary: ${need}`; requested = num || req;
+  } else if (/menu|course|dessert|starter|appetizer|entr[ée]e|main dish/i.test(f)) {
+    const course = /dessert/i.test(text) ? 'Dessert' : /starter|appetizer|first course|salad|soup/i.test(text) ? 'Starter' : /main|entr[ée]e/i.test(text) ? 'Main' : '';
+    field = course ? `Menu: ${course}` : 'Menu';
   } else if (/time|start|schedule/i.test(f)) {
     const meal = (text.match(/dinner|lunch|breakfast|drinks|cocktail|reception/) || [])[0];
     field = meal ? `${meal[0].toUpperCase()}${meal.slice(1)} start time` : 'Start time';

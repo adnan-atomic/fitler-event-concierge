@@ -49,7 +49,7 @@ export function BeoView({ beo, changed = [] }) {
   return (
     <div className="beo">
       <div className="beo-h">
-        <div><div className="small" style={{ letterSpacing: '.14em', textTransform: 'uppercase' }}>Banquet event order · draft</div><b>{beo.event_name}</b></div>
+        <div><div className="small" style={{ letterSpacing: '.14em', textTransform: 'uppercase' }}>BEO draft · reference for Tripleseat</div><b>{beo.event_name}</b></div>
         <span className="pill" style={{ background: 'rgba(255,255,255,.08)', color: '#EAF1F7', borderColor: 'rgba(255,255,255,.2)' }}>Revision {beo.revision || 1}</span>
       </div>
       <div className="beo-grid">
@@ -69,7 +69,10 @@ export function BeoView({ beo, changed = [] }) {
         </tbody></table>
       </div>
       <div className="beo-sec grid2" style={{ gap: 16 }}>
-        <div><h4>Menu</h4>{beo.menu?.style}<div className="small muted">{beo.menu?.notes}</div><h4 style={{ marginTop: 12 }}>Bar</h4>{beo.bar}</div>
+        <div className={hit('menu') ? 'changed' : ''} style={{ padding: 4 }}><h4>Menu</h4>{beo.menu?.style}
+          {beo.menu?.courses && <div style={{ marginTop: 4 }}>{Object.entries(beo.menu.courses).map(([c, v]) => <div key={c} className="small">{c}: <b>{v}</b></div>)}</div>}
+          <div className="small muted">{beo.menu?.notes}</div>
+          <h4 style={{ marginTop: 12 }}>Bar</h4>{beo.bar}</div>
         <div className={hit('dietary') ? 'changed' : ''} style={{ padding: 4, borderRadius: 6 }}>
           <h4>Dietary</h4>
           {(beo.dietary || []).length ? (beo.dietary || []).map((d, i) => <div key={i}>{d.need}: <b>{d.count ?? 'count TBC'}</b></div>) : <span className="muted">None noted</span>}
@@ -79,6 +82,7 @@ export function BeoView({ beo, changed = [] }) {
         <div className={hit('av') ? 'changed' : ''} style={{ padding: 4, borderRadius: 6 }}><h4>AV</h4>{(beo.av || []).length ? beo.av.join(' · ') : <span className="muted">None</span>}</div>
         <div><h4>Parking & notes</h4>{beo.parking}{beo.notes ? <div className="small muted">{beo.notes}</div> : null}</div>
       </div>
+      <div className="beo-sec small muted">Reference draft only. The team updates the proposal and BEO in Tripleseat; nothing here writes to Tripleseat or HubSpot.</div>
     </div>
   );
 }

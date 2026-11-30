@@ -303,3 +303,15 @@ html.pdf-mode body { background: #fff; color: #151515; }
 .email-row .input { flex: 1; min-width: 0; }
 @media (max-width: 560px) { .email-row { flex-direction: column; } .email-row .btn { justify-content: center; } }
 .linkish { background: none; border: 0; padding: 0; margin-top: 10px; color: var(--slate-deep); text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- Change log & client change page ---- */
+.table-wrap { overflow-x: auto; }
+table.changelog td { vertical-align: top; }
+table.changelog tr.group-start td { border-top: 1px solid var(--line-strong); }
+table.changelog tbody tr:first-child td { border-top: 0; }
+.change-req { padding: 12px 0; border-top: 1px solid var(--line); }
+.change-req:first-of-type { border-top: 0; }
+.change-list { list-style: none; padding: 0; margin: 8px 0 0; }
+.change-list li { display: flex; gap: 10px; padding: 4px 0; flex-wrap: wrap; }
+.change-list li b { min-width: 130px; }
+select.input { appearance: auto; }

@@ -168,6 +168,7 @@ function RequestBox({ token, onSent }) {
   return (
     <div className="gsec no-print">
       <h3>Something not covered?</h3>
+      <a className="small" href={`/c/${token}/changes`}>Change your guest count, menu or AV →</a>
       <div className="row" style={{ gap: 6, margin: '6px 0 10px' }}>
         <button className={`chip ${kind === 'question' ? 'on' : ''}`} onClick={() => setKind('question')}>Ask a question</button>
         <button className={`chip ${kind === 'change' ? 'on' : ''}`} onClick={() => setKind('change')}>Request a change</button>
@@ -181,7 +182,109 @@ function RequestBox({ token, onSent }) {
   );
 }
 
-export default function ClientPortal({ token }) {
+
+const fmtWhen = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+// Focused "Change your event" page: confirmed details, a structured change form, and the status of each request.
+function ChangesPage({ token, data, reload }) {
+  const d = data.details || {};
+  const opts = data.change_options || { courses: {}, av: [] };
+  const courseNames = Object.keys(d.courses || {});
+  const [guests, setGuests] = useState(d.guests ?? '');
+  const [courses, setCourses] = useState({ ...(d.courses || {}) });
+  const [avAdd, setAvAdd] = useState([]);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const avAvailable = (opts.av || []).filter((a) => !(d.av || []).includes(a));
+  const dirty = Number(guests) !== Number(d.guests) || courseNames.some((c) => courses[c] !== d.courses[c]) || avAdd.length > 0;
+  const changeReqs = (data.requests || []).filter((r) => r.structured);
+  const submit = async (ev) => {
+    ev.preventDefault();
+    setBusy(true); setMsg(null);
+    const changedCourses = Object.fromEntries(courseNames.filter((c) => courses[c] !== d.courses[c]).map((c) => [c, courses[c]]));
+    try {
+      const r = await api(`/c/${token}/change`, { method: 'POST', body: { guests: Number(guests), courses: changedCourses, av_add: avAdd, note } });
+      setMsg({ ok: true, text: `${r.changes} change${r.changes > 1 ? 's' : ''} sent to your coordinator. They'll confirm before anything is final.` });
+      setAvAdd([]); setNote(''); setGuests(d.guests ?? ''); setCourses({ ...(d.courses || {}) });
+      await reload();
+    } catch (e2) { setMsg({ ok: false, text: e2.message }); }
+    setBusy(false);
+  };
+  return (
+    <div className="client-wrap single">
+      <div className="stack">
+        <div className="gsec">
+          <div className="eyebrow">{data.title}</div>
+          <h2 style={{ margin: '8px 0 4px' }}>Your event details</h2>
+          <p className="muted small" style={{ marginTop: 0 }}>As confirmed by your coordinator.</p>
+          <dl className="kv">
+            <dt>Date</dt><dd>{d.date}</dd>
+            <dt>Guests</dt><dd>{d.guests}</dd>
+            <dt>Space</dt><dd>{d.space}</dd>
+            <dt>Menu</dt><dd>{d.menu_style}{courseNames.length > 0 && <div className="small muted">{courseNames.map((c) => `${c}: ${d.courses[c]}`).join(' · ')}</div>}</dd>
+            <dt>AV</dt><dd>{(d.av || []).join(' · ') || 'None'}</dd>
+          </dl>
+        </div>
+
+        <form className="gsec" onSubmit={submit}>
+          <h3>Request a change</h3>
+          <p className="muted small" style={{ marginTop: 0 }}>Your coordinator reviews and confirms every change.</p>
+          <div className="grid2" style={{ gap: 14 }}>
+            <label className="field"><span>Guest count</span>
+              <input className="input" type="number" min="1" max="2000" value={guests} onChange={(e) => setGuests(e.target.value)} disabled={busy} />
+            </label>
+            {courseNames.map((c) => (
+              <label className="field" key={c}><span>{c} course</span>
+                <select className="input" value={courses[c]} onChange={(e) => setCourses({ ...courses, [c]: e.target.value })} disabled={busy}>
+                  {[...new Set([d.courses[c], ...(opts.courses[c] || [])])].map((o) => <option key={o} value={o}>{o}</option>)}
+                </select>
+              </label>
+            ))}
+          </div>
+          {avAvailable.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <label className="field"><span>Add an AV package</span></label>
+              <div className="row" style={{ gap: 6 }}>
+                {avAvailable.map((a) => <button type="button" key={a} className={`chip ${avAdd.includes(a) ? 'on' : ''}`} disabled={busy} onClick={() => setAvAdd((x) => (x.includes(a) ? x.filter((y) => y !== a) : [...x, a]))}>{avAdd.includes(a) ? '✓ ' : '+ '}{a}</button>)}
+              </div>
+            </div>
+          )}
+          <label className="field" style={{ marginTop: 14 }}><span>Note for your coordinator (optional)</span>
+            <textarea className="input" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} />
+          </label>
+          <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
+            <button className="btn brass" disabled={busy || !dirty}>{busy ? <><span className="spinner" /> Sending…</> : 'Send changes to my coordinator'}</button>
+          </div>
+          {msg && <div className={msg.ok ? 'okbox' : 'flagbox'} style={{ marginTop: 10 }}>{msg.text}</div>}
+        </form>
+
+        {changeReqs.length > 0 && (
+          <div className="gsec">
+            <h3>Your change requests</h3>
+            {changeReqs.map((r) => (
+              <div key={r.id} className="change-req">
+                <div className="spread">
+                  <span className="small muted">Sent {fmtWhen(r.created_at)}</span>
+                  {r.confirmed_at
+                    ? <span className="pill good">✓ Confirmed by {r.confirmed_by || 'your coordinator'} · {fmtWhen(r.confirmed_at)}</span>
+                    : <span className="pill warn">Pending · awaiting your coordinator</span>}
+                </div>
+                <ul className="change-list">{(r.changes || []).map((c, i) => (
+                  <li key={i}><b>{c.field === 'AV' ? 'AV' : c.field.replace(/^Menu: /, '') + (c.field.startsWith('Menu') ? ' course' : '')}</b>
+                    {c.field === 'AV' ? <span>{c.after}</span> : <span><s className="muted">{c.before}</s> → {c.after}</span>}</li>
+                ))}</ul>
+              </div>
+            ))}
+          </div>
+        )}
+        <p className="small muted" style={{ textAlign: 'center' }}>Sample data for this demo. Your coordinator confirms every change before it is final.</p>
+      </div>
+    </div>
+  );
+}
+
+export default function ClientPortal({ token, view }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
   const [toast, setToast] = useState('');
@@ -237,7 +340,8 @@ export default function ClientPortal({ token }) {
           <FaqPanel token={token} />
         </div>
       )}
-      {data.status === 'guide_shared' && data.guide && (
+      {view === 'changes' && data.status === 'guide_shared' && data.details && <ChangesPage token={token} data={data} reload={load} />}
+      {view !== 'changes' && data.status === 'guide_shared' && data.guide && (
         <div className="client-wrap">
           <div className="stack">
             <div ref={guideRef}><GuideView guide={data.guide} contactName={data.contact?.name} eventType={data.event_type} interactive onSendSelections={sendPicks} /></div>
@@ -247,7 +351,7 @@ export default function ClientPortal({ token }) {
                 {data.requests.map((r) => (
                   <div key={r.id} className="check" style={{ display: 'block' }}>
                     <div className="row" style={{ gap: 8 }}><span className="pill">{r.kind === 'change' ? 'Change' : 'Question'}</span><span>{r.body}</span></div>
-                    <div className="small" style={{ marginTop: 6, color: r.answer || r.applied ? 'var(--good)' : 'var(--slate)' }}>{r.answer ? `Coordinator: ${r.answer}` : r.applied ? '✓ Updated in your event plan by your coordinator' : r.status === 'open' ? 'With your coordinator' : 'Handled by your coordinator'}</div>
+                    <div className="small" style={{ marginTop: 6, color: r.answer || r.applied ? 'var(--good)' : 'var(--slate)' }}>{r.answer ? `Coordinator: ${r.answer}` : r.applied ? '✓ Confirmed by your coordinator' : r.status === 'open' ? 'With your coordinator' : 'Handled by your coordinator'}</div>
                   </div>
                 ))}
               </div>

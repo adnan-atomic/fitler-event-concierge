@@ -1,4 +1,4 @@
-// Demo seed data: three fictional events at different stages of the workflow.
+// Demo seed data: four fictional events at different stages of the workflow.
 import { mockTriage, mockGuide } from './mock.js';
 
 const ago = (days, hours = 0) => new Date(Date.now() - (days * 24 + hours) * 3600000).toISOString();
@@ -65,6 +65,38 @@ export function seedEvents() {
     intake: null, guide: null, brief: null, beo: null,
   });
   log('33333333-3333-4333-8333-333333333333', 'ai', 'Inquiry triaged; reply drafted', null, ago(0, 3));
+
+  // 4. Client dinner for the change-log demo: guide shared, BEO draft at 80 guests with menu and AV set.
+  const e4Contact = { name: 'Nora Bennett', email: 'nora.bennett@example.com', company: 'Keystone Partners', is_member: false };
+  const e4Inquiry = 'We would like to host our annual client dinner for about 80 guests on April 16: a drinks reception, a plated three-course dinner and a few short remarks from our managing partner.';
+  const e4 = {
+    id: '44444444-4444-4444-8444-444444444444', created_at: ago(12), updated_at: ago(2), status: 'guide_shared',
+    client_token: 'demo-keystone-80', title: 'Keystone Partners · Annual client dinner', event_type: 'corporate',
+    contact: e4Contact, inquiry_text: e4Inquiry, triage: mockTriage(e4Inquiry, e4Contact), reply_draft: null,
+    intake: { submitted_at: ago(4), answers: {
+      occasion: 'Annual client appreciation dinner for Keystone Partners.',
+      date: 'Thursday, April 16', guests: 80, timing: 'Evening',
+      format: ['Drinks reception', 'Seated dinner', 'Presentations or keynote'],
+      agenda: '6:00 drinks reception, 7:00 seated dinner, 8:15 remarks from the managing partner',
+      branding: 'No', fnb: 'Plated dinner', dietary: ['Vegetarian'], dietary_detail: '6 vegetarian', bar: 'Beer & wine',
+      av: ['Microphones', 'Podium'], arrival: 'A mix', rooms: 'No',
+      approvers: 'Managing partner', budget: '', anything: '',
+    } },
+  };
+  Object.assign(e4, mockGuide(e4));
+  e4.guide.approved_at = ago(2); e4.guide.approved_by = 'Coordinator';
+  e4.beo = {
+    ...e4.beo, guest_count: 80, space: 'Main Event Hall', setup: 'Banquet rounds of 10, with a lectern for remarks',
+    timeline: [{ time: '18:00', item: 'Drinks reception' }, { time: '19:00', item: 'Seated dinner' }, { time: '20:15', item: 'Remarks from the managing partner' }, { time: '22:00', item: 'Close' }],
+    menu: { style: 'Plated three-course dinner', courses: { Starter: 'Seasonal greens salad', Main: 'Herb-roasted chicken', Dessert: 'Dark chocolate torte' }, notes: '' },
+    av: ['Wireless microphones (pair)', 'Podium with microphone'], revision: 1,
+  };
+  events.push(e4);
+  log(e4.id, 'ai', 'Inquiry triaged; reply drafted', null, ago(12));
+  log(e4.id, 'coordinator', 'Reply sent to client', null, ago(12));
+  log(e4.id, 'coordinator', 'Site visit completed; concierge link sent', null, ago(6));
+  log(e4.id, 'client', 'Concierge intake completed', null, ago(4));
+  log(e4.id, 'coordinator', 'Guide reviewed (0 guardrail flags) and shared', null, ago(2));
 
   return { events, requests, activity };
 }

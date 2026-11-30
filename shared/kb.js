@@ -76,6 +76,12 @@ export const KB = {
     { id: 'valet', name: 'Valet parking', category: 'Arrival', range: [18, 30], unit: 'per car', for: ['corporate', 'social'] },
     { id: 'gifts', name: 'Curated guest gifts', category: 'Experience', range: [25, 75], unit: 'per guest', for: ['corporate', 'social'] },
   ],
+  // Sample course choices for plated dinners (placeholders until Fitler's real menus are loaded).
+  courses: {
+    Starter: ['Seasonal greens salad', 'Roasted tomato soup', 'Burrata with heirloom tomatoes'],
+    Main: ['Herb-roasted chicken', 'Pan-seared salmon', 'Braised short rib', 'Wild mushroom risotto (vegetarian)'],
+    Dessert: ['Dark chocolate torte', 'Seasonal fruit tart', 'Artisan cheese course'],
+  },
   vendors: [
     { category: 'Florals', names: ['Willow & Stem Florals', 'Fern Street Studio'] },
     { category: 'Photography', names: ['Market Street Photo Co.', 'Northlight Portraits'] },

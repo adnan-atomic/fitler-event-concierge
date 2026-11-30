@@ -5,6 +5,10 @@ import { triage, generateGuide, checkChange, answerFaq, resolveModel } from './a
 import { mockTriage } from './mock.js';
 import { checkText, checkGuide } from '../shared/guardrails.js';
 import { mailConfig, parseRecipients, readPdf, sendGuideEmail } from './mail.js';
+import { KB } from '../shared/kb.js';
+
+// Who confirms changes in the demo (no logins yet). Set COORDINATOR_PERSON in Cloudflare to change it.
+const coordinatorPerson = (env) => env.COORDINATOR_PERSON || 'Sam Rivera, Events coordinator';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
   status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
@@ -30,8 +34,17 @@ function clientView(e, requests) {
     contact: { name: e.contact?.name },
     intake_submitted: !!e.intake?.submitted_at,
     guide: e.status === 'guide_shared' ? e.guide : null,
+    // Confirmed event details (from the coordinator's BEO draft). Pending changes never appear here until confirmed.
+    details: e.status === 'guide_shared' && e.beo ? {
+      date: e.beo.date, guests: e.beo.guest_count, space: e.beo.space,
+      menu_style: e.beo.menu?.style || '', courses: e.beo.menu?.courses || null, av: e.beo.av || [],
+    } : null,
+    change_options: { courses: KB.courses, av: KB.av.map((a) => a.name) },
     requests: requests.filter((r) => r.source === 'client_portal').map((r) => ({
       id: r.id, kind: r.kind, body: r.body, created_at: r.created_at, status: r.status, answer: r.analysis?.answer || null, applied: !!r.analysis?.applied_at,
+      structured: !!r.analysis?.structured,
+      changes: r.analysis?.structured ? (r.analysis.mismatches || []).map((m) => ({ field: m.field, before: m.current, after: m.requested })) : null,
+      confirmed_at: r.analysis?.applied_at || null, confirmed_by: r.analysis?.applied_by || null,
     })),
   };
 }
@@ -69,6 +82,12 @@ function applyToBeo(beo, mismatches = []) {
     if (!m.requested || /not stated|unclear|unknown|tbd|tbc|to confirm|n\/a/i.test(String(m.requested))) continue; // nothing concrete to apply
     applied.push(m.field);
     if (m.field === 'Guest count' && /^\d+$/.test(m.requested)) next.guest_count = Number(m.requested);
+    else if (m.field.startsWith('Menu')) {
+      const course = m.field.split(': ')[1];
+      next.menu = { ...(next.menu || {}) };
+      if (course) next.menu.courses = { ...(next.menu.courses || {}), [course]: m.requested };
+      else next.menu.notes = m.requested;
+    }
     else if (m.field.startsWith('Dietary: ')) {
       const need = m.field.slice(9);
       next.dietary = next.dietary || [];
@@ -84,7 +103,7 @@ function applyToBeo(beo, mismatches = []) {
     } else if (m.field === 'Room setup') {
       if (/rounds|long table|theatre|theater|classroom|cocktail|reception|boardroom|u-shape|banquet|lounge|standing/i.test(m.requested)) next.setup = m.requested;
       else applied.pop(); // not a concrete layout: leave for the coordinator
-    }
+    } else if (m.field !== 'Guest count') applied.pop(); // nothing on the BEO draft to change for this field
   }
   next.changed = applied;
   next.revision = (next.revision || 1) + 1;
@@ -154,6 +173,35 @@ async function handle(req, env, url) {
       await store.insertRequest({ id: uuid(), event_id: e.id, created_at: new Date().toISOString(), kind, source: 'client_portal', body: text, analysis, status: 'open' });
       await store.log({ event_id: e.id, actor: 'client', action: kind === 'change' ? 'Requested a change from the guide' : 'Asked a question in the guide' });
       return json({ ok: true });
+    }
+    if (action === 'change' && method === 'POST') {
+      // Structured change request from the client's "Change your event" page: guest count, menu course, AV packages.
+      if (e.status !== 'guide_shared' || !e.beo) return json({ error: 'Changes open once your coordinator has shared your guide' }, 409);
+      const b = e.beo;
+      const mismatches = [];
+      const g = Number(body.guests);
+      if (body.guests !== undefined && body.guests !== '' && Number.isInteger(g) && g > 0 && g <= 2000 && g !== Number(b.guest_count)) {
+        const diff = g - Number(b.guest_count || 0);
+        mismatches.push({ field: 'Guest count', current: String(b.guest_count ?? ''), requested: String(g), departments: ['Kitchen', 'Staffing', 'Setup'], severity: Math.abs(diff) >= 10 ? 'high' : 'medium', note: `${diff > 0 ? '+' : ''}${diff} guests` });
+      }
+      for (const [course, choice] of Object.entries(body.courses || {})) {
+        const options = KB.courses[course];
+        const cur = b.menu?.courses?.[course] || '';
+        if (options && options.includes(choice) && choice !== cur) mismatches.push({ field: `Menu: ${course}`, current: cur || 'Not set', requested: choice, departments: ['Kitchen'], severity: 'medium', note: '' });
+      }
+      const avNames = KB.av.map((a) => a.name);
+      for (const item of [...new Set(body.av_add || [])]) {
+        if (avNames.includes(item) && !(b.av || []).includes(item)) mismatches.push({ field: 'AV', current: (b.av || []).join(', ') || 'None', requested: `Add ${item}`, departments: ['AV', 'Setup'], severity: 'medium', note: '' });
+      }
+      if (!mismatches.length) return json({ error: 'Nothing has changed yet. Adjust a detail above, then send.' }, 400);
+      const note = String(body.note || '').trim().slice(0, 500);
+      const summary = mismatches.map((m) => (m.field === 'AV' ? m.requested.replace(/^Add /, 'Add AV: ') : `${m.field}: ${m.current} → ${m.requested}`)).join('; ');
+      const now = new Date().toISOString();
+      await store.insertRequest({ id: uuid(), event_id: e.id, created_at: now, kind: 'change', source: 'client_portal', status: 'open',
+        body: summary + (note ? `\nNote: ${note}` : ''),
+        analysis: { structured: true, requested_by: e.contact?.name || 'Client', summary: `${mismatches.length} change${mismatches.length > 1 ? 's' : ''} requested`, mismatches, note } });
+      await store.log({ event_id: e.id, actor: 'client', action: `${e.contact?.name || 'Client'} requested ${mismatches.length} change${mismatches.length > 1 ? 's' : ''}: ${summary}` });
+      return json({ ok: true, changes: mismatches.length });
     }
     if (action === 'email' && method === 'POST') {
       // Client emails their approved guide (PDF made in the browser) to themselves or colleagues.
@@ -283,16 +331,17 @@ async function handle(req, env, url) {
     const r = all.find((x) => x.id === parts[2]);
     if (!r) return json({ error: 'Not found' }, 404);
     if (action === 'apply') {
-      if (r.status !== 'open' || r.analysis?.applied_at) return json({ error: 'These changes are already on the BEO' }, 409);
+      if (r.status !== 'open' || r.analysis?.applied_at) return json({ error: 'These changes are already confirmed' }, 409);
       const e = await store.getEvent(r.event_id);
       const beo = applyToBeo(e.beo, r.analysis?.mismatches);
       const gc = (r.analysis?.mismatches || []).find((m) => m.field === 'Guest count' && /^\d+$/.test(String(m.requested)));
       const from = Number((String(gc?.current || e.beo?.guest_count || '').match(/\d+/) || [])[0]) || null;
       const guide = gc && e.guide ? syncGuideGuests(e.guide, from, Number(gc.requested)) : e.guide;
       await store.updateEvent(e.id, guide !== e.guide ? { beo, guide } : { beo });
-      if (guide !== e.guide) await store.log({ event_id: e.id, actor: 'coordinator', action: `Client guide updated to ${gc.requested} guests to match the BEO` });
-      await store.updateRequest(r.id, { status: 'resolved', analysis: { ...(r.analysis || {}), applied_at: new Date().toISOString() } });
-      await store.log({ event_id: e.id, actor: 'coordinator', action: `Applied ${r.analysis?.mismatches?.length || 0} change(s) to BEO (revision ${beo.revision})`, detail: null });
+      if (guide !== e.guide) await store.log({ event_id: e.id, actor: 'coordinator', action: `Client guide updated to ${gc.requested} guests` });
+      const by = coordinatorPerson(env);
+      await store.updateRequest(r.id, { status: 'resolved', analysis: { ...(r.analysis || {}), applied_at: new Date().toISOString(), applied_by: by } });
+      await store.log({ event_id: e.id, actor: 'coordinator', action: `${by} confirmed ${r.analysis?.mismatches?.length || 0} change(s) · BEO draft revision ${beo.revision} (team updates Tripleseat)`, detail: null });
       return json({ ok: true, beo });
     }
     if (action === 'resolve') {

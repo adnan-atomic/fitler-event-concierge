@@ -202,7 +202,7 @@ function BriefTab({ e, reload, flash }) {
   const apply = async () => {
     if (applying) return;
     setApplying(true);
-    try { await api(`/requests/${result.id}/apply`, { method: 'POST' }); flash('BEO updated. Revised order ready to send'); setResult(null); setMsg(''); await reload(); } catch (err) { flash(err.message); } finally { setApplying(false); }
+    try { await api(`/requests/${result.id}/apply`, { method: 'POST' }); flash('Change confirmed. Update the proposal or BEO in Tripleseat.'); setResult(null); setMsg(''); await reload(); } catch (err) { flash(err.message); } finally { setApplying(false); }
   };
   return (
     <div className="grid2" style={{ gridTemplateColumns: '1fr 1.2fr' }}>
@@ -219,7 +219,7 @@ function BriefTab({ e, reload, flash }) {
             <button className="chip" onClick={() => setMsg(SAMPLE_CHANGE_EMAIL)}>Use sample email</button>
             <button className="btn brass sm" disabled={!msg.trim() || busy} onClick={check}>{busy ? <><span className="spinner" /> Checking…</> : 'Check against BEO'}</button>
           </div>
-          {result && <div style={{ marginTop: 14 }}><Mismatches analysis={result.analysis} /><button className="btn sm" style={{ marginTop: 10 }} onClick={apply} disabled={applying || !result.analysis?.mismatches?.length}>{applying ? <><span className="spinner" /> Applying…</> : 'Apply to BEO draft'}</button></div>}
+          {result && <div style={{ marginTop: 14 }}><Mismatches analysis={result.analysis} /><button className="btn sm" style={{ marginTop: 10 }} onClick={apply} disabled={applying || !result.analysis?.mismatches?.length}>{applying ? <><span className="spinner" /> Confirming…</> : 'Confirm change'}</button></div>}
         </div>
       </div>
       <div><BeoView beo={e.beo} changed={e.beo?.revision > 1 ? (e.beo.changed || []) : []} /></div>
@@ -251,10 +251,49 @@ function Mismatches({ analysis }) {
   );
 }
 
+const fmtWhen = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const fieldLabel = (f) => (f.startsWith('Menu: ') ? `Menu · ${f.slice(6)} course` : f === 'AV' ? 'AV package' : f);
+
+// One row per changed field: what changed, before → after, who asked and when, and whether it is confirmed.
+function ChangeLog({ e, changes, busyId, onConfirm }) {
+  const rows = changes.flatMap((r) => (r.analysis?.mismatches || []).map((m, i) => ({ r, m, first: i === 0, span: r.analysis.mismatches.length })));
+  return (
+    <div className="card">
+      <div className="spread">
+        <div><h3 style={{ marginBottom: 2 }}>Change log</h3><div className="small muted">Every change a client asks for, with the before and after. Nothing is final for the client until you confirm it.</div></div>
+        <a className="btn ghost sm" href={`/c/${e.client_token}/changes`} target="_blank" rel="noreferrer">Client change page ↗</a>
+      </div>
+      {rows.length === 0 ? <p className="muted" style={{ marginBottom: 0 }}>No changes requested yet.</p> : (
+        <div className="table-wrap" style={{ marginTop: 14 }}>
+          <table className="t changelog">
+            <thead><tr><th>What changed</th><th>Before</th><th>After</th><th>Requested by</th><th>When</th><th>Status</th></tr></thead>
+            <tbody>{rows.map(({ r, m, first, span }, i) => (
+              <tr key={i} className={first ? 'group-start' : ''}>
+                <td><b>{fieldLabel(m.field)}</b>{m.note && <div className="small muted">{m.note}</div>}</td>
+                <td className="muted">{m.field === 'AV' ? '—' : m.current}</td>
+                <td><b>{m.field === 'AV' ? m.requested.replace(/^Add /, '+ ') : m.requested}</b></td>
+                {first && <td rowSpan={span}>{r.analysis?.requested_by || (r.source === 'client_portal' ? e.contact?.name || 'Client' : 'Coordinator (pasted email)')}<div className="small muted">{r.source === 'client_portal' ? 'Client' : 'From an email'}</div></td>}
+                {first && <td rowSpan={span} className="small">{fmtWhen(r.created_at)}</td>}
+                {first && <td rowSpan={span}>
+                  {r.analysis?.applied_at
+                    ? <><span className="pill good">✓ Confirmed</span><div className="small muted" style={{ marginTop: 4 }}>by {r.analysis.applied_by || 'Coordinator'}<br />{fmtWhen(r.analysis.applied_at)}</div></>
+                    : r.status === 'open'
+                      ? <><span className="pill warn">Pending</span><div style={{ marginTop: 8 }}><button className="btn brass sm" disabled={!!busyId} onClick={() => onConfirm(r)}>{busyId === r.id ? <><span className="spinner" /> Confirming…</> : 'Confirm change'}</button></div></>
+                      : <span className="pill">Closed</span>}
+                </td>}
+              </tr>))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="small muted" style={{ marginBottom: 0, marginTop: 12 }}>After confirming, update the proposal or BEO in Tripleseat as usual. This tool does not write to Tripleseat or HubSpot.</p>
+    </div>
+  );
+}
+
 function RequestsTab({ e, requests, reload, flash }) {
   const [answers, setAnswers] = useState({});
   const [busyId, setBusyId] = useState(null);
-  if (!requests.length) return <div className="card"><h3>No client questions or changes yet</h3><p className="muted">Questions the concierge can't answer, change requests from the guide, and checked emails land here.</p></div>;
   const resolve = async (r) => {
     try { await api(`/requests/${r.id}/resolve`, { method: 'POST', body: { answer: answers[r.id] } }); flash(answers[r.id] ? 'Answer sent to the client guide' : 'Resolved'); reload(); }
     catch (err) { flash(err.status === 409 ? 'Answer blocked by guardrails. Rephrase it.' : err.message); }
@@ -262,11 +301,15 @@ function RequestsTab({ e, requests, reload, flash }) {
   const apply = async (r) => {
     if (busyId) return;
     setBusyId(r.id);
-    try { await api(`/requests/${r.id}/apply`, { method: 'POST' }); flash('BEO updated'); await reload(); } catch (err) { flash(err.message); } finally { setBusyId(null); }
+    try { await api(`/requests/${r.id}/apply`, { method: 'POST' }); flash('Change confirmed. Update the proposal or BEO in Tripleseat.'); await reload(); } catch (err) { flash(err.message); } finally { setBusyId(null); }
   };
+  const changes = requests.filter((r) => r.kind !== 'question' && r.analysis?.mismatches?.length);
+  const others = requests.filter((r) => !changes.includes(r));
   return (
     <div className="stack">
-      {requests.map((r) => {
+      <ChangeLog e={e} changes={changes} busyId={busyId} onConfirm={apply} />
+      {others.length > 0 && <h3 style={{ marginTop: 22 }}>Questions & other requests</h3>}
+      {others.map((r) => {
         const aFlags = checkText(answers[r.id] || '');
         return (
           <div className="card" key={r.id}>
@@ -291,7 +334,7 @@ function RequestsTab({ e, requests, reload, flash }) {
                   </>
                 ) : (
                   <div className="row" style={{ justifyContent: 'flex-end' }}>
-                    {r.analysis?.mismatches?.length > 0 && <button className="btn sm" disabled={!!busyId} onClick={() => apply(r)}>{busyId === r.id ? <><span className="spinner" /> Applying…</> : 'Apply to BEO draft'}</button>}
+                    {r.analysis?.mismatches?.length > 0 && <button className="btn sm" disabled={!!busyId} onClick={() => apply(r)}>{busyId === r.id ? <><span className="spinner" /> Confirming…</> : 'Confirm change'}</button>}
                     <button className="btn ghost sm" onClick={() => resolve(r)}>Mark resolved</button>
                   </div>
                 )}
@@ -319,7 +362,7 @@ export default function EventWorkspace({ id, flash }) {
   if (!d) return <div className="page"><span className="spinner dark" /></div>;
   const e = d.event;
   const open = d.requests.filter((r) => r.status === 'open').length;
-  const tabs = [['inquiry', 'Inquiry & reply'], ['guide', 'Planning guide'], ['brief', 'Brief & BEO'], ['requests', `Client requests${open ? ` (${open})` : ''}`], ['activity', 'Activity log']];
+  const tabs = [['inquiry', 'Inquiry & reply'], ['guide', 'Planning guide'], ['brief', 'Brief & BEO'], ['requests', `Change log${open ? ` (${open})` : ''}`], ['activity', 'Activity log']];
 
   return (
     <main className="page">

@@ -103,7 +103,7 @@ export default function App() {
 
   const flash = (m) => { setToast(m); setTimeout(() => setToast(''), 2600); };
 
-  if (isClient) return <ClientPortal token={path.split('/')[2]} />;
+  if (isClient) return <ClientPortal token={path.split('/')[2]} view={path.split('/')[3]} />;
   if (checking) return <div className="page muted">Loading…</div>;
   if (!authed) return <Login onOk={() => setAuthed(true)} />;
 
