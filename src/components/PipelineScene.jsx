@@ -5,19 +5,31 @@ import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 
+// Fitler Club's Event Complex, laid out from the floor plan Fitler shared (rotated to fit the
+// screen), plus the Level 2 event rooms on a raised deck behind it. Units are scene metres.
 const ROOMS = [
-  { id: 'hall', name: 'Main Event Hall', x: -1.2, z: -0.75, w: 2.2, d: 1.45, h: 0.62 },
-  { id: 'gallery', name: 'Gallery', x: 0.78, z: -0.9, w: 1.3, d: 1.15, h: 0.36 },
-  { id: 'boardroom', name: 'Boardroom', x: 1.98, z: -0.9, w: 0.75, d: 1.15, h: 0.3 },
-  { id: 'screening', name: 'Screening Room', x: -1.75, z: 0.88, w: 1.1, d: 1.0, h: 0.5 },
-  { id: 'pdr', name: 'Private Dining', x: -0.33, z: 0.88, w: 1.25, d: 1.0, h: 0.42 },
-  { id: 'lounge', name: 'Lounge & Bar', x: 1.38, z: 0.88, w: 1.75, d: 1.0, h: 0.34 },
+  { id: 'ballroom', name: 'The Ballroom', x: -1.23, z: -1.04, w: 3.1, d: 1.94, h: 0.55 },
+  { id: 'trophy', name: 'The Trophy Room', x: -0.93, z: 0.38, w: 3.22, d: 0.9, h: 0.5 },
+  { id: 'mezzanine', name: 'Mezzanine', x: -0.27, z: 1.48, w: 2.05, d: 1.13, h: 0.22, y0: 0.5, minor: true },
+  { id: 'foyer', name: 'Foyer', x: 1.23, z: -0.05, w: 1.09, d: 1.62, h: 0.16, minor: true },
+  { id: 'restrooms', name: '', x: 0.86, z: -1.55, w: 1.03, d: 0.95, h: 0.16, minor: true },
+  { id: 'boardroom', name: 'Boardroom', x: 1.6, z: -1.55, w: 0.4, d: 0.95, h: 0.3, minor: true },
+  { id: 'vestibule', name: 'Vestibule', x: 1.37, z: 1.27, w: 0.8, d: 0.89, h: 0.16, minor: true },
+  { id: 'garden', name: 'The Garden', x: 2.29, z: -0.15, w: 0.98, d: 3.8, h: 0.05, garden: true },
+  // Level 2, on a raised deck beside the Event Complex
+  { id: 'founders', name: 'Founders Room', x: -4.0, z: -1.90, w: 0.9, d: 0.6, h: 0.3, y0: 1.0 },
+  { id: 'chefs', name: "Chef's Table", x: -4.0, z: -1.14, w: 0.9, d: 0.6, h: 0.3, y0: 1.0 },
+  { id: 'screening', name: 'Screening Room', x: -4.0, z: -0.38, w: 0.9, d: 0.6, h: 0.3, y0: 1.0 },
+  { id: 'backbar', name: 'Back Bar', x: -4.0, z: 0.38, w: 0.9, d: 0.6, h: 0.3, y0: 1.0 },
+  { id: 'gallery', name: 'Gallery', x: -4.0, z: 1.14, w: 0.9, d: 0.6, h: 0.3, y0: 1.0 },
+  { id: 'terrace', name: 'Terrace & Balcony', x: -4.0, z: 1.90, w: 0.9, d: 0.6, h: 0.3, y0: 1.0 },
 ];
+const BOOKABLE = ROOMS.filter((r) => !r.minor);
 
 const STAGE_COLOR = {
-  inquiry: 0xFFFFFF, replied: 0xFFFFFF,
-  concierge_sent: 0x8FB4CC, intake_complete: 0x8FB4CC, in_review: 0x8FB4CC,
-  guide_shared: 0x7FD1A4,
+  inquiry: 0x302927, replied: 0x302927, proposal_sent: 0xB08A5B,
+  concierge_sent: 0x5B6670, intake_complete: 0x5B6670, in_review: 0x5B6670,
+  guide_shared: 0x2F6B4F,
 };
 
 function glowTexture() {
@@ -51,7 +63,7 @@ export default function PipelineScene({ events = [] }) {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMapping = THREE.NoToneMapping;
     el.appendChild(renderer.domElement);
     const labels = new CSS2DRenderer();
     labels.domElement.className = 'scene-labels';
@@ -59,86 +71,98 @@ export default function PipelineScene({ events = [] }) {
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
-    camera.position.set(0, 4.6, 6.3);
-    camera.lookAt(0, 0.1, 0);
-    scene.add(new THREE.HemisphereLight(0xE4ECF3, 0x06121E, 0.9));
-    const key = new THREE.DirectionalLight(0xffffff, 1.1);
+    camera.position.set(-0.6, 6.6, 8.2);
+    camera.lookAt(-0.6, 0.2, -0.1);
+    scene.add(new THREE.HemisphereLight(0xFFFFFF, 0xD8D2CB, 1.3));
+    const key = new THREE.DirectionalLight(0xffffff, 0.9);
     key.position.set(3, 6, 4);
     scene.add(key);
-    const emberLight = new THREE.PointLight(0xB9CCD8, 12, 10);
+    const emberLight = new THREE.PointLight(0xFFF1E0, 2, 10);
     emberLight.position.set(-3, 2, 2);
     scene.add(emberLight);
 
     const world = new THREE.Group();
     scene.add(world);
 
-    // Platform with an ember outline and a faint grid.
-    const base = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.12, 3.7), new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.6, metalness: 0.2 }));
-    base.position.y = -0.06;
-    world.add(base);
-    const baseEdge = new THREE.LineSegments(new THREE.EdgesGeometry(base.geometry), new THREE.LineBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.45 }));
-    baseEdge.position.copy(base.position);
-    world.add(baseEdge);
-    const grid = new THREE.GridHelper(5.2, 26, 0x3A3E44, 0x26292E);
+    // Event Complex floor slab and the raised Level 2 deck, in the deck's ink-on-white palette.
+    const slab = (w, d, y, z) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.1, d), new THREE.MeshStandardMaterial({ color: 0xF4F1EC, roughness: 0.9 }));
+      m.position.set(0, y - 0.05, z);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x302927, transparent: true, opacity: 0.8 }));
+      e.position.copy(m.position);
+      world.add(m, e);
+    };
+    slab(5.95, 4.4, 0, 0);
+    { const m = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.08, 4.75), new THREE.MeshStandardMaterial({ color: 0xF4F1EC, roughness: 0.9 })); m.position.set(-4.0, 0.96, 0); const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), new THREE.LineBasicMaterial({ color: 0x302927, transparent: true, opacity: 0.8 })); e.position.copy(m.position); world.add(m, e); }
+    const grid = new THREE.GridHelper(5.8, 29, 0xDDD5CC, 0xE9E3DC);
     grid.position.y = 0.002;
-    grid.scale.z = 3.5 / 5.2;
+    grid.scale.z = 4.3 / 5.8;
     world.add(grid);
+    const tag = (text, cls, pos) => { const d = document.createElement('div'); d.className = cls; d.textContent = text; const o = new CSS2DObject(d); o.position.copy(pos); world.add(o); };
+    tag('Level 2', 'level-label', new THREE.Vector3(-4.0, 1.05, 2.75));
+    tag('Event Complex', 'level-label', new THREE.Vector3(0, 0.02, 2.6));
 
     // Rooms: translucent glass blocks with glowing edges and a lit roof.
     const rooms = {};
     for (const r of ROOMS) {
-      const geo = new THREE.BoxGeometry(r.w - 0.12, r.h, r.d - 0.12);
-      const box = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({ color: 0x0F2A3B, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.55, clearcoat: 0.6 }));
-      box.position.set(r.x, r.h / 2, r.z);
-      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: 0xCCD1D3, transparent: true, opacity: 0.75 }));
+      const y0 = r.y0 || 0;
+      const geo = new THREE.BoxGeometry(r.w - 0.06, r.h, r.d - 0.06);
+      const mat = r.garden
+        ? new THREE.MeshStandardMaterial({ color: 0xCFDCC6, roughness: 0.9 })
+        : new THREE.MeshPhysicalMaterial({ color: r.minor ? 0xF7F4F0 : 0xFFFFFF, roughness: 0.5, transparent: true, opacity: r.minor ? 0.65 : 0.82 });
+      const box = new THREE.Mesh(geo, mat);
+      box.position.set(r.x, y0 + r.h / 2, r.z);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo), new THREE.LineBasicMaterial({ color: r.garden ? 0x6E8B5E : 0x302927, transparent: true, opacity: r.minor ? 0.35 : 0.85 }));
       edges.position.copy(box.position);
-      const roofMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false });
-      const roof = new THREE.Mesh(new THREE.PlaneGeometry(r.w - 0.14, r.d - 0.14), roofMat);
+      const roofMat = new THREE.MeshBasicMaterial({ color: 0x302927, transparent: true, opacity: 0.0, depthWrite: false });
+      const roof = new THREE.Mesh(new THREE.PlaneGeometry(r.w - 0.1, r.d - 0.1), roofMat);
       roof.rotation.x = -Math.PI / 2;
-      roof.position.set(r.x, r.h + 0.004, r.z);
+      roof.position.set(r.x, y0 + r.h + 0.004, r.z);
       world.add(box, edges, roof);
-      const div = document.createElement('div');
-      div.className = 'room-label';
-      div.textContent = r.name;
-      const label = new CSS2DObject(div);
-      label.position.set(r.x, r.h + 0.22, r.z);
-      world.add(label);
-      // Light beam that flares when an event lands in the room.
-      const beamMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.22, 1.1, 20, 1, true), beamMat);
-      beam.position.set(r.x, r.h + 0.55, r.z);
+      if (r.name) {
+        const div = document.createElement('div');
+        div.className = r.minor ? 'room-label minor' : 'room-label';
+        div.textContent = r.name;
+        const label = new CSS2DObject(div);
+        label.position.set(r.x, y0 + r.h + (r.minor ? 0.08 : 0.2), r.z);
+        world.add(label);
+      }
+      // Soft column of colour that rises when an event lands in the room.
+      const beamMat = new THREE.MeshBasicMaterial({ color: 0x302927, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.2, 0.9, 20, 1, true), beamMat);
+      beam.position.set(r.x, y0 + r.h + 0.45, r.z);
       world.add(beam);
-      rooms[r.id] = { ...r, roofMat, beamMat, edgeMat: edges.material, pulse: 0 };
+      rooms[r.id] = { ...r, y0, roofMat, beamMat, edgeMat: edges.material, baseEdge: r.minor ? 0.35 : 0.85, pulse: 0 };
     }
 
     // One orb per event (or a few ambient ones when the pipeline is empty).
     const glow = glowTexture();
     const real = events.slice(0, 14);
     const stages = ['inquiry', 'concierge_sent', 'guide_shared'];
-    const ambient = Array.from({ length: Math.max(0, 9 - real.length) }, (_, i) => ({ id: `a${i}`, status: stages[i % 3], space: ROOMS[(i * 2 + 1) % ROOMS.length].id, ambient: true }));
+    const ambient = Array.from({ length: Math.max(0, 9 - real.length) }, (_, i) => ({ id: `a${i}`, status: stages[i % 3], space: BOOKABLE[(i * 2 + 1) % BOOKABLE.length].id, ambient: true }));
     const list = [...real, ...ambient];
     const orbs = list.map((ev, i) => {
-      const color = new THREE.Color(STAGE_COLOR[ev.status] || 0xFFFFFF);
+      const color = new THREE.Color(STAGE_COLOR[ev.status] || 0x302927);
       const core = new THREE.Mesh(new THREE.SphereGeometry(ev.ambient ? 0.05 : 0.075, 16, 16), new THREE.MeshBasicMaterial({ color }));
-      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color, transparent: true, opacity: 0.35, depthWrite: false }));
       halo.scale.setScalar(ev.ambient ? 0.42 : 0.62);
       core.add(halo);
       const trailN = 18;
       const trailGeo = new THREE.BufferGeometry();
       trailGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(trailN * 3), 3));
-      const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending }));
+      const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.5 }));
       world.add(core, trail);
-      const room = rooms[ev.space] || rooms[ROOMS[i % ROOMS.length].id];
+      const room = rooms[ev.space] || rooms[BOOKABLE[i % BOOKABLE.length].id];
       return { core, halo, trail, trailN, history: [], room, home: room, ambient: !!ev.ambient, color, phase: i / list.length + Math.random() * 0.12, curve: null, cycle: -1 };
     });
 
     const newCurve = (o) => {
-      if (o.ambient) o.room = rooms[ROOMS[Math.floor(Math.random() * ROOMS.length)].id];
+      if (o.ambient) o.room = rooms[BOOKABLE[Math.floor(Math.random() * BOOKABLE.length)].id];
       const a = Math.random() * Math.PI * 2;
-      const start = new THREE.Vector3(Math.cos(a) * 3.6, 1.0 + Math.random() * 0.6, Math.sin(a) * 2.6);
-      const end = new THREE.Vector3(o.room.x, o.room.h + 0.07, o.room.z);
+      const start = new THREE.Vector3(-0.6 + Math.cos(a) * 3.8, 1.4 + Math.random() * 0.6, Math.sin(a) * 2.6);
+      const end = new THREE.Vector3(o.room.x, o.room.y0 + o.room.h + 0.07, o.room.z);
       const mid = start.clone().lerp(end, 0.5);
-      mid.y = 1.8 + Math.random() * 0.45;
+      mid.y = Math.max(2.1, end.y + 0.8) + Math.random() * 0.4;
       o.curve = new THREE.QuadraticBezierCurve3(start, mid, end);
       o.history = [];
     };
@@ -149,7 +173,7 @@ export default function PipelineScene({ events = [] }) {
     for (let i = 0; i < dustN; i++) dustPos.set([(Math.random() - 0.5) * 8, Math.random() * 3.2, (Math.random() - 0.5) * 6], i * 3);
     const dustGeo = new THREE.BufferGeometry();
     dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ size: 0.035, color: 0xCCD1D3, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ size: 0.025, color: 0x302927, transparent: true, opacity: 0.16, depthWrite: false }));
     scene.add(dust);
 
     const resize = () => {
@@ -160,7 +184,7 @@ export default function PipelineScene({ events = [] }) {
       renderer.domElement.style.height = '100%';
       labels.setSize(w, h);
       camera.aspect = w / h;
-      camera.position.z = w / h < 1.1 ? 8.6 : 6.3;
+      camera.position.z = w / h < 1.1 ? 12.5 : 8.2;
       camera.updateProjectionMatrix();
     };
     resize();
@@ -175,7 +199,7 @@ export default function PipelineScene({ events = [] }) {
     const clock = new THREE.Clock();
     let raf = 0;
     const step = (t, dt) => {
-      world.rotation.y = Math.sin(t * 0.18) * 0.32;
+      world.rotation.y = Math.sin(t * 0.18) * 0.18;
       emberLight.position.x = Math.cos(t * 0.5) * 3;
       for (const o of orbs) {
         const local = t / CYCLE + o.phase;
@@ -186,13 +210,13 @@ export default function PipelineScene({ events = [] }) {
           const p = o.curve.getPoint(THREE.MathUtils.smootherstep(u / FLIGHT, 0, 1));
           o.core.position.copy(p);
           o.core.visible = true;
-          o.halo.material.opacity = 1;
+          o.halo.material.opacity = 0.35;
           o.history.unshift(p.clone());
           if (o.history.length > o.trailN) o.history.pop();
           if (u / FLIGHT > 0.97 && o.room.pulse < 0.9) { o.room.pulse = 1; o.room.roofMat.color.copy(o.color); o.room.beamMat.color.copy(o.color); }
         } else {
           const fade = 1 - (u - FLIGHT) / (1 - FLIGHT);
-          o.halo.material.opacity = Math.max(0, fade * 0.8);
+          o.halo.material.opacity = Math.max(0, fade * 0.3);
           o.core.visible = fade > 0.15;
           o.history.shift();
         }
@@ -206,9 +230,9 @@ export default function PipelineScene({ events = [] }) {
       }
       for (const r of Object.values(rooms)) {
         r.pulse = Math.max(0, r.pulse - dt * 0.9);
-        r.roofMat.opacity = 0.08 + r.pulse * 0.6;
-        r.beamMat.opacity = r.pulse * r.pulse * 0.32;
-        r.edgeMat.opacity = 0.6 + r.pulse * 0.4;
+        r.roofMat.opacity = r.pulse * 0.45;
+        r.beamMat.opacity = r.pulse * r.pulse * 0.18;
+        r.edgeMat.opacity = r.baseEdge + r.pulse * (1 - r.baseEdge);
       }
       dust.rotation.y = t * 0.02;
     };

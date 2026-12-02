@@ -1,17 +1,6 @@
-import React, { Suspense, lazy, useMemo, useState } from 'react';
-import { money, range } from '../../shared/kb.js';
+import React, { useMemo, useState } from 'react';
+import { KB, money, priceText, spaceById, sortCourses } from '../../shared/kb.js';
 import { STAGES, stageIndex } from '../api.js';
-
-// The 3D centrepiece (and Three.js) loads only when a guide is shown.
-const Hero3D = lazy(() => import('./Hero3D.jsx'));
-const SCENE_CAPTION = { table: 'Your table, set', disco: "Let's celebrate", rings: 'Two become one' };
-function sceneFor(eventType) {
-  const forced = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('scene');
-  if (['table', 'disco', 'rings'].includes(forced)) return forced;
-  if (eventType === 'wedding' || eventType === 'mitzvah') return 'rings';
-  if (eventType === 'social') return 'disco';
-  return 'table';
-}
 
 export function Actor({ actor }) {
   const label = { ai: 'AI', coordinator: 'CO', client: 'CL', system: 'SY' }[actor] || '?';
@@ -43,19 +32,22 @@ export function Flags({ flags, compact }) {
   );
 }
 
+// The BEO lists every meal service (breakfast, lunch, reception, dinner), not just dinner.
 export function BeoView({ beo, changed = [] }) {
   if (!beo) return null;
   const hit = (k) => changed.some((c) => c.toLowerCase().includes(k));
+  const items = beo.menu?.items || (beo.menu?.style ? [{ meal: 'Menu', selection: beo.menu.style }] : []);
+  const courses = beo.menu?.courses ? sortCourses(Object.keys(beo.menu.courses)) : [];
   return (
     <div className="beo">
       <div className="beo-h">
-        <div><div className="small" style={{ letterSpacing: '.14em', textTransform: 'uppercase' }}>BEO draft · reference for Tripleseat</div><b>{beo.event_name}</b></div>
-        <span className="pill" style={{ background: 'rgba(255,255,255,.08)', color: '#EAF1F7', borderColor: 'rgba(255,255,255,.2)' }}>Revision {beo.revision || 1}</span>
+        <div><div className="small" style={{ textTransform: 'uppercase' }}>BEO draft · reference for Tripleseat</div><b>{beo.event_name}</b></div>
+        <span className="pill" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.5)' }}>Revision {beo.revision || 1}</span>
       </div>
       <div className="beo-grid">
         <div><label>Date</label>{beo.date}</div>
         <div className={hit('guest') ? 'changed' : ''}><label>Guests</label>{beo.guest_count}</div>
-        <div><label>Space</label>{beo.space}</div>
+        <div><label>Space</label>{beo.space}{beo.dinner_space ? <div className="small muted">Dinner: {beo.dinner_space}</div> : null}</div>
         <div className={hit('setup') ? 'changed' : ''}><label>Setup</label>{beo.setup}</div>
       </div>
       <div className="beo-sec">
@@ -63,126 +55,157 @@ export function BeoView({ beo, changed = [] }) {
         <table className="t"><tbody>
           {(beo.timeline || []).map((t, i) => (
             <tr key={i} className={hit('start time') && changed.some((c) => t.item.toLowerCase().includes(c.split(' ')[0].toLowerCase())) ? 'changed' : ''}>
-              <td style={{ width: 80, fontWeight: 600 }}>{t.time}</td><td>{t.item}</td>
+              <td style={{ width: 80, fontWeight: 700 }}>{t.time}</td><td>{t.item}</td>
             </tr>
           ))}
         </tbody></table>
       </div>
+      <div className={`beo-sec ${hit('menu') ? 'changed' : ''}`}>
+        <h4>Menu</h4>
+        <table className="t"><tbody>
+          {items.map((m, i) => (
+            <tr key={i}>
+              <td style={{ width: 110, fontWeight: 700 }}>{m.meal}{m.time ? <div className="small muted" style={{ fontWeight: 400 }}>{m.time}</div> : null}</td>
+              <td>{m.selection}
+                {m.meal === 'Dinner' && courses.length > 0 && <div style={{ marginTop: 4 }}>{courses.map((c) => <div key={c} className="small">{c}: <b>{beo.menu.courses[c]}</b></div>)}</div>}
+              </td>
+              <td className="small muted" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{m.price != null ? priceText(m.price, m.unit) : ''}</td>
+            </tr>
+          ))}
+        </tbody></table>
+        {beo.menu?.notes ? <div className="small muted" style={{ marginTop: 6 }}>{beo.menu.notes}</div> : null}
+      </div>
       <div className="beo-sec grid2" style={{ gap: 16 }}>
-        <div className={hit('menu') ? 'changed' : ''} style={{ padding: 4 }}><h4>Menu</h4>{beo.menu?.style}
-          {beo.menu?.courses && <div style={{ marginTop: 4 }}>{Object.entries(beo.menu.courses).sort(([a], [b]) => (['Starter', 'Main', 'Dessert'].indexOf(a) + 1 || 9) - (['Starter', 'Main', 'Dessert'].indexOf(b) + 1 || 9)).map(([c, v]) => <div key={c} className="small">{c}: <b>{v}</b></div>)}</div>}
-          <div className="small muted">{beo.menu?.notes}</div>
-          <h4 style={{ marginTop: 12 }}>Bar</h4>{beo.bar}</div>
-        <div className={hit('dietary') ? 'changed' : ''} style={{ padding: 4, borderRadius: 6 }}>
+        <div><h4>Bar</h4>{beo.bar}<div className="small muted">{KB.barNote}</div></div>
+        <div className={hit('dietary') ? 'changed' : ''} style={{ padding: 4 }}>
           <h4>Dietary</h4>
           {(beo.dietary || []).length ? (beo.dietary || []).map((d, i) => <div key={i}>{d.need}: <b>{d.count ?? 'count TBC'}</b></div>) : <span className="muted">None noted</span>}
         </div>
       </div>
       <div className="beo-sec grid2" style={{ gap: 16 }}>
-        <div className={hit('av') ? 'changed' : ''} style={{ padding: 4, borderRadius: 6 }}><h4>AV</h4>{(beo.av || []).length ? beo.av.join(' · ') : <span className="muted">None</span>}</div>
-        <div><h4>Parking & notes</h4>{beo.parking}{beo.notes ? <div className="small muted">{beo.notes}</div> : null}</div>
+        <div className={hit('av') ? 'changed' : ''} style={{ padding: 4 }}><h4>AV</h4>{(beo.av || []).length ? beo.av.join(' · ') : <span className="muted">None</span>}</div>
+        <div><h4>Arrival & parking</h4>{beo.parking}{beo.notes ? <div className="small muted" style={{ marginTop: 6 }}>{beo.notes}</div> : null}</div>
       </div>
       <div className="beo-sec small muted">Reference draft only. The team updates the proposal and BEO in Tripleseat; nothing here writes to Tripleseat or HubSpot.</div>
     </div>
   );
 }
 
-export function GuideView({ guide, contactName, interactive, onSendSelections, eventType }) {
+// Client planning guide, in the style of Fitler Club's private events deck:
+// full-bleed photos of the booked room, spaced serif title, and specification boxes.
+export function GuideView({ guide, contactName, interactive, onSendSelections }) {
   const [checked, setChecked] = useState({});
   const [picked, setPicked] = useState({});
   const [guests, setGuests] = useState(guide?.estimate?.guests || 40);
-  const options = guide?.options || [];
-  const addOnRange = useMemo(() => options.filter((o) => picked[o.id]).reduce((acc, o) => {
-    const mult = /guest|person/.test(o.unit) ? guests : /table/.test(o.unit) ? Math.ceil(guests / 10) : /car/.test(o.unit) ? Math.ceil(guests / 3) : /room/.test(o.unit) ? 4 : 1;
-    return [acc[0] + o.range[0] * mult, acc[1] + o.range[1] * mult];
-  }, [0, 0]), [picked, guests, options]);
+  const options = (guide?.options || []).filter((o) => o.price !== undefined); // only Fitler-sourced extras
+  const addOnTotal = useMemo(() => options.filter((o) => picked[o.id] && o.price != null).reduce((sum, o) => sum + o.price * (/per person/.test(o.unit || '') ? guests : 1), 0), [picked, guests, options]);
   if (!guide) return null;
+  const space = spaceById(guide.space?.id) || KB.spaces.find((s) => (guide.sections || []).some((x) => x.id === 'spaces' && (x.items || []).some((i) => i.startsWith(s.name))));
+  const photos = space?.photos || ['/spaces/entrance.jpg'];
   const scale = guide.estimate?.guests ? guests / guide.estimate.guests : 1;
+  const sections = (guide.sections || []).filter((s) => s.id !== 'vendors' && (s.body || s.items?.length)); // vendors stay hidden
 
   return (
-    <div className="stack" style={{ '--gap': '16px' }}>
-      <div className="guide-hero">
-        <div className="hero-copy">
-        <div className="eyebrow">Your planning guide{contactName ? ` · prepared for ${contactName}` : ''}</div>
-        <h1 style={{ margin: '8px 0 10px' }}>{guide.title}</h1>
-        <p style={{ margin: 0, maxWidth: 680 }}>{guide.intro}</p>
-        {guide.estimate && (
-          <div className="estimate">
-            <div><div className="small">Indicative range for food, bar & AV</div>
-              <div className="big">{money(guide.estimate.low * scale)} – {money(guide.estimate.high * scale)}</div></div>
-            <div className="small" style={{ maxWidth: 340 }}>{guide.estimate.note}</div>
+    <div className="guide">
+      <div className="guide-photo-row">
+        <img className="guide-photo" src={photos[0]} alt={space?.name || 'Fitler Club'} />
+        {photos[1] && <img className="guide-photo" src={photos[1]} alt="" />}
+      </div>
+      <div className="guide-body">
+        <div className="guide-head">
+          <div className="eyebrow">Your planning guide{contactName ? ` · prepared for ${contactName}` : ''}</div>
+          <h1>{guide.title}</h1>
+          {space?.tagline && <div className="tagline">{space.tagline}</div>}
+        </div>
+        {space && (
+          <div className="guide-specs">
+            <div className="facts">
+              <div className="spec-label">The space</div>
+              <div className="spec-value">{space.name}</div>
+              <div className="spec-value">{space.sqft.toLocaleString('en-US')} sq. ft.{space.dims ? ` · ${space.dims}` : ''}</div>
+              <div className="spec-label">Capacity</div>
+              <div className="spec-value">{space.capacity.join(' · ')}</div>
+            </div>
+            <div className="spec">
+              <div className="spec-label">Your event</div>
+              {(guide.sections.find((s) => s.id === 'glance')?.items || []).slice(0, 2).map((x) => <div key={x} className="spec-value" style={{ textTransform: 'none', letterSpacing: '.06em' }}>{x}</div>)}
+              {guide.space?.setup && <><div className="spec-label">Setup</div><div className="spec-value" style={{ textTransform: 'none', letterSpacing: '.04em' }}>{guide.space.setup}</div></>}
+            </div>
+            {guide.estimate && (
+              <div className="spec estimate-box">
+                <div className="spec-label">Indicative estimate</div>
+                <div className="spec-big">{money(guide.estimate.low * scale)} – {money(guide.estimate.high * scale)}</div>
+                <div className="estimate-note">{guide.estimate.note}</div>
+              </div>
+            )}
           </div>
         )}
-        {guide.update_note && <div className="small" style={{ marginTop: 14, color: '#8EA2B5' }}>{guide.update_note} · {new Date(guide.updated_at).toLocaleDateString()}</div>}
-        {guide.approved_at && <div className="small" style={{ marginTop: 14, color: 'var(--ember)', fontFamily: 'var(--mono)', letterSpacing: '.08em', textTransform: 'uppercase', fontSize: 10.5 }}>✓ Reviewed by your coordinator · {new Date(guide.approved_at).toLocaleDateString()}</div>}
-        </div>
-        <div className="hero-art no-print">
-          <Suspense fallback={<div className="hero3d" />}><Hero3D kind={sceneFor(eventType)} /></Suspense>
-          <div className="hero-caption">{SCENE_CAPTION[sceneFor(eventType)]}</div>
-        </div>
-      </div>
+        <p className="guide-intro">{guide.intro}</p>
+        {guide.update_note && <p className="small muted" style={{ textAlign: 'center' }}>{guide.update_note} · {new Date(guide.updated_at).toLocaleDateString()}</p>}
+        {guide.approved_at && <p className="eyebrow" style={{ display: 'flex', justifyContent: 'center', margin: '4px 0 24px' }}>✓ Reviewed by your coordinator · {new Date(guide.approved_at).toLocaleDateString()}</p>}
 
-      <div className="grid2">
-        {(guide.sections || []).filter((s) => s.body || s.items?.length).map((s) => (
-          <div className="gsec" key={s.id}>
-            <h3>{s.heading}</h3>
-            {s.body && <div className="muted">{s.body}</div>}
-            {s.items?.length > 0 && <ul>{s.items.map((it, i) => <li key={i}>{it}</li>)}</ul>}
-          </div>
-        ))}
-      </div>
-
-      <div className="grid2">
-        <div className="gsec">
-          <h3>Decisions we need from you</h3>
-          {(guide.decisions || []).map((d) => (
-            <label className="check" key={d.id}>
-              <input type="checkbox" checked={!!checked[d.id]} onChange={(e) => setChecked({ ...checked, [d.id]: e.target.checked })} disabled={!interactive} />
-              <span style={{ textDecoration: checked[d.id] ? 'line-through' : 'none', color: checked[d.id] ? 'var(--muted)' : 'inherit' }}>{d.text}</span>
-            </label>
-          ))}
-        </div>
-        <div className="gsec">
-          <h3>Next steps</h3>
-          {(guide.next_steps || []).map((n, i) => (
-            <div className="check" key={i}>
-              <span className={`owner ${n.owner === 'You' ? 'you' : 'fc'}`}>{n.owner}</span><span>{n.text}</span>
+        <div className="grid2">
+          {sections.map((s) => (
+            <div className="gsec" key={s.id}>
+              <h3>{s.heading}</h3>
+              {s.body && <div className="muted">{s.body}</div>}
+              {s.items?.length > 0 && <ul>{s.items.map((it, i) => <li key={i}>{it}</li>)}</ul>}
             </div>
           ))}
         </div>
-      </div>
 
-      {options.length > 0 && (
-        <div className="gsec">
-          <div className="spread">
-            <div><h3>Explore add-ons</h3><div className="muted small">Play with ideas. Nothing is booked; your coordinator prices anything you pick in your proposal.</div></div>
-            <label className="small row" style={{ gap: 8 }}>Guests
-              <input type="range" min="10" max="250" value={guests} onChange={(e) => setGuests(Number(e.target.value))} disabled={!interactive} />
-              <b style={{ minWidth: 30 }}>{guests}</b>
-            </label>
-          </div>
-          <div className="grid2" style={{ gap: 8, marginTop: 12 }}>
-            {options.map((o) => (
-              <label key={o.id} className={`opt ${picked[o.id] ? 'on' : ''}`}>
-                <span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
-                  <input type="checkbox" checked={!!picked[o.id]} disabled={!interactive} onChange={(e) => setPicked({ ...picked, [o.id]: e.target.checked })} />
-                  <span><b style={{ fontWeight: 500 }}>{o.name}</b><br /><span className="small muted">{o.category}</span></span>
-                </span>
-                <span className="small" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{range(o.range)}<br /><span className="muted">{o.unit}</span></span>
+        <div className="grid2">
+          <div className="gsec">
+            <h3>Decisions we need from you</h3>
+            {(guide.decisions || []).map((d) => (
+              <label className="check" key={d.id}>
+                <input type="checkbox" checked={!!checked[d.id]} onChange={(e) => setChecked({ ...checked, [d.id]: e.target.checked })} disabled={!interactive} />
+                <span style={{ textDecoration: checked[d.id] ? 'line-through' : 'none', color: checked[d.id] ? 'var(--slate)' : 'inherit' }}>{d.text}</span>
               </label>
             ))}
           </div>
-          {interactive && (
-            <div className="spread" style={{ marginTop: 10 }}>
-              <div>Selected add-ons, indicative: <b>{addOnRange[1] ? `${money(addOnRange[0])} – ${money(addOnRange[1])}` : '—'}</b></div>
-              <button className="btn brass sm no-print" disabled={!Object.values(picked).some(Boolean)}
-                onClick={() => onSendSelections?.(options.filter((o) => picked[o.id]).map((o) => o.name), guests)}>
-                Send my picks to my coordinator
-              </button>
-            </div>
-          )}
+          <div className="gsec">
+            <h3>Next steps</h3>
+            {(guide.next_steps || []).map((n, i) => (
+              <div className="check" key={i}>
+                <span className={`owner ${n.owner === 'You' ? 'you' : 'fc'}`}>{n.owner}</span><span>{n.text}</span>
+              </div>
+            ))}
+          </div>
         </div>
-      )}
+
+        {options.length > 0 && (
+          <div className="gsec">
+            <div className="spread">
+              <div><h3>Extras to consider</h3><div className="muted small">From Fitler Club's event menus. Listed prices; your coordinator includes anything you pick in your proposal.</div></div>
+              <label className="small row" style={{ gap: 8 }}>Guests
+                <input type="range" min="10" max="300" value={guests} onChange={(e) => setGuests(Number(e.target.value))} disabled={!interactive} />
+                <b style={{ minWidth: 30 }}>{guests}</b>
+              </label>
+            </div>
+            <div className="grid2" style={{ gap: 8, marginTop: 12 }}>
+              {options.map((o) => (
+                <label key={o.id} className={`opt ${picked[o.id] ? 'on' : ''}`}>
+                  <span className="row" style={{ gap: 10, flexWrap: 'nowrap' }}>
+                    <input type="checkbox" checked={!!picked[o.id]} disabled={!interactive} onChange={(e) => setPicked({ ...picked, [o.id]: e.target.checked })} />
+                    <span><b style={{ fontWeight: 600 }}>{o.name}</b><br /><span className="small muted">{o.category}{o.note ? ` · ${o.note}` : ''}</span></span>
+                  </span>
+                  <span className="price">{o.price != null ? money(o.price) : 'In your proposal'}{o.unit ? <span className="unit">{o.unit}</span> : null}</span>
+                </label>
+              ))}
+            </div>
+            {interactive && (
+              <div className="spread" style={{ marginTop: 10 }}>
+                <div className="small">Selected extras at listed prices{addOnTotal ? ` for ${guests} guests` : ''}: <b>{addOnTotal ? `${money(addOnTotal)} (indicative, before tax & service charge)` : '—'}</b></div>
+                <button className="btn sm no-print" disabled={!Object.values(picked).some(Boolean)}
+                  onClick={() => onSendSelections?.(options.filter((o) => picked[o.id]).map((o) => o.name), guests)}>
+                  Send my picks to my coordinator
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

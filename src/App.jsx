@@ -40,13 +40,13 @@ function Login({ onOk }) {
     <div className="login">
       <form className="card" onSubmit={submit}>
         <Mark word />
-        <div className="eyebrow">Celebrate</div>
-        <h1 style={{ margin: '10px 0 6px', fontSize: 30 }}>Event <em>Concierge</em></h1>
-        <p className="muted" style={{ marginTop: 0 }}>Coordinator console</p>
+        <h1>Private Events</h1>
+        <hr className="rule" />
+        <p className="muted" style={{ marginTop: 0, letterSpacing: '.2em', textTransform: 'uppercase', fontSize: 11, fontFamily: 'var(--label)' }}>Event Concierge · Coordinator console</p>
         <input className="input" type="password" placeholder="Demo passcode" value={v} onChange={(e) => setV(e.target.value)} autoFocus />
-        {err && <p className="small" style={{ color: 'var(--bad)' }}>{err}</p>}
+        {err && <p className="small" style={{ color: '#F3B8AE' }}>{err}</p>}
         <button className="btn" style={{ marginTop: 14, width: '100%', justifyContent: 'center' }}>Enter</button>
-        <p className="small muted" style={{ marginTop: 16 }}>Prototype · sample data</p>
+        <p className="small muted" style={{ marginTop: 16 }}>24 S 24th Street, Philadelphia, PA 19103</p>
       </form>
     </div>
   );
@@ -121,7 +121,7 @@ export default function App() {
       {eventMatch
         ? <EventWorkspace key={eventMatch[1] + reloadKey} id={eventMatch[1]} flash={flash} />
         : <Dashboard key={reloadKey} flash={flash} />}
-      <div className="footer-note">Fitler Club · Event Concierge prototype · Sample spaces, menus and pricing · Not connected to Tripleseat</div>
+      <div className="footer-note">Fitler Club · Event Concierge prototype · Rooms, menus and prices from Fitler Club's event files · Not connected to Tripleseat or HubSpot</div>
       <Toast msg={toast} />
     </>
   );

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 import { intakeQuestions } from '../../shared/intake.js';
-import { KB } from '../../shared/kb.js';
+import { KB, sortCourses } from '../../shared/kb.js';
 import { GuideView } from '../components/ui.jsx';
 import { Mark } from '../components/Mark.jsx';
 
@@ -40,7 +40,7 @@ function FaqPanel({ token }) {
 }
 
 function Intake({ token, data, onDone }) {
-  const questions = intakeQuestions(data.event_type);
+  const questions = intakeQuestions();
   const [i, setI] = useState(0);
   const [answers, setAnswers] = useState({});
   const [draft, setDraft] = useState('');
@@ -119,7 +119,7 @@ async function makePdf(node, data) {
 }
 
 function EmailGuide({ token, data, guideRef, onSent }) {
-  const [to, setTo] = useState('');
+  const [to, setTo] = useState(data.contact_email || '');
   const [note, setNote] = useState('');
   const [showNote, setShowNote] = useState(false);
   const [stage, setStage] = useState('');
@@ -134,7 +134,7 @@ function EmailGuide({ token, data, guideRef, onSent }) {
       setStage('Sending…');
       const r = await api(`/c/${token}/email`, { method: 'POST', body: { to, note, pdf_base64: pdfToBase64(pdf) } });
       setMsg({ ok: true, text: `Sent to ${r.to.join(', ')}. It should arrive within a minute.` });
-      setTo(''); setNote(''); setShowNote(false);
+      setTo(data.contact_email || ''); setNote(''); setShowNote(false);
       onSent?.();
     } catch (e2) { setMsg({ ok: false, text: e2.message || 'The email could not be sent' }); }
     setStage('');
@@ -142,10 +142,10 @@ function EmailGuide({ token, data, guideRef, onSent }) {
   return (
     <form className="gsec email-box no-print" onSubmit={send}>
       <h3>Email this guide</h3>
-      <p className="muted small" style={{ margin: '0 0 12px' }}>We'll send the guide as a PDF to the address you enter. Up to 3 addresses, separated by commas.</p>
+      <p className="muted small" style={{ margin: '0 0 12px' }}>We'll send the guide as a PDF to {data.contact_email || 'the email on your booking'}{data.colleague_domain ? <> or colleagues at <b>@{data.colleague_domain}</b> (up to 3, separated by commas)</> : null}.</p>
       <div className="email-row">
         <input className="input" type="text" inputMode="email" autoComplete="email" aria-label="Email address"
-          value={to} onChange={(e) => { setTo(e.target.value); setMsg(null); }} placeholder="Enter email address" disabled={!!stage} />
+          value={to} onChange={(e) => { setTo(e.target.value); setMsg(null); }} placeholder={data.colleague_domain ? `name@${data.colleague_domain}` : 'Your email'} disabled={!!stage || !data.colleague_domain} />
         <button className="btn brass" disabled={!!stage || !to.trim()}>{stage ? <><span className="spinner" /> {stage}</> : 'Send PDF'}</button>
       </div>
       {showNote
@@ -189,8 +189,7 @@ const fmtWhen = (iso) => new Date(iso).toLocaleString(undefined, { day: 'numeric
 function ChangesPage({ token, data, reload }) {
   const d = data.details || {};
   const opts = data.change_options || { courses: {}, av: [] };
-  const ORDER = ['Starter', 'Main', 'Dessert'];
-  const courseNames = Object.keys(d.courses || {}).sort((a, b) => (ORDER.indexOf(a) + 1 || 9) - (ORDER.indexOf(b) + 1 || 9));
+  const courseNames = sortCourses(Object.keys(d.courses || {}));
   const [guests, setGuests] = useState(d.guests ?? '');
   const [courses, setCourses] = useState({ ...(d.courses || {}) });
   const [avAdd, setAvAdd] = useState([]);
@@ -236,7 +235,7 @@ function ChangesPage({ token, data, reload }) {
               <input className="input" type="number" min="1" max="2000" value={guests} onChange={(e) => setGuests(e.target.value)} disabled={busy} />
             </label>
             {courseNames.map((c) => (
-              <label className="field" key={c}><span>{c} course</span>
+              <label className="field" key={c}><span>{c}</span>
                 <select className="input" value={courses[c]} onChange={(e) => setCourses({ ...courses, [c]: e.target.value })} disabled={busy}>
                   {[...new Set([d.courses[c], ...(opts.courses[c] || [])])].map((o) => <option key={o} value={o}>{o}</option>)}
                 </select>
@@ -272,7 +271,7 @@ function ChangesPage({ token, data, reload }) {
                     : <span className="pill warn">Pending · awaiting your coordinator</span>}
                 </div>
                 <ul className="change-list">{(r.changes || []).map((c, i) => (
-                  <li key={i}><b>{c.field === 'AV' ? 'AV' : c.field.replace(/^Menu: /, '') + (c.field.startsWith('Menu') ? ' course' : '')}</b>
+                  <li key={i}><b>{c.field === 'AV' ? 'AV' : c.field.replace(/^Menu: /, '')}</b>
                     {c.field === 'AV' ? <span>{c.after}</span> : <span><s className="muted">{c.before}</s> → {c.after}</span>}</li>
                 ))}</ul>
               </div>
@@ -305,7 +304,20 @@ export default function ClientPortal({ token, view }) {
   if (err) return <div className="client">{header}<div className="client-wrap single"><div className="card"><h2>This link isn't available</h2><p className="muted">Please contact your coordinator for a fresh link.</p></div></div></div>;
   if (!data) return <div className="client">{header}<div className="client-wrap single"><span className="spinner dark" /></div></div>;
 
-  const notYet = ['inquiry', 'replied'].includes(data.status);
+  if (data.locked) {
+    return (
+      <div className="client">{header}
+        <div className="client-wrap single"><div className="locked">
+          <div className="eyebrow" style={{ justifyContent: 'center', display: 'flex' }}>Coming soon</div>
+          <h1 style={{ marginTop: 12 }}>Your planning space</h1>
+          <hr className="rule" style={{ width: 80, margin: '18px auto' }} />
+          <p className="tagline">Your private planning space opens as soon as your event is booked. Your coordinator will send you the link.</p>
+          <p className="small muted" style={{ marginTop: 26 }}>Questions in the meantime? events@fitlerclub.com · 215-575-9092</p>
+        </div></div>
+      </div>
+    );
+  }
+  const notYet = !['concierge_sent', 'intake_complete', 'in_review', 'guide_shared'].includes(data.status);
   const inReview = data.intake_submitted && data.status !== 'guide_shared';
   const savePdf = async () => {
     setSaving(true);
@@ -324,7 +336,7 @@ export default function ClientPortal({ token, view }) {
   return (
     <div className="client">
       {header}
-      {notYet && <div className="client-wrap single"><div className="card"><h2>Your concierge isn't open yet</h2><p className="muted">Your coordinator will send it after your site visit.</p></div></div>}
+      {notYet && <div className="client-wrap single"><div className="locked"><h1>Your planning space</h1><p className="tagline">It opens as soon as your event is booked.</p></div></div>}
       {data.status === 'concierge_sent' && (
         <div className="client-wrap">
           <Intake token={token} data={data} onDone={load} />
@@ -343,29 +355,31 @@ export default function ClientPortal({ token, view }) {
       )}
       {view === 'changes' && data.status === 'guide_shared' && data.details && <ChangesPage token={token} data={data} reload={load} />}
       {view !== 'changes' && data.status === 'guide_shared' && data.guide && (
-        <div className="client-wrap">
-          <div className="stack">
-            <div ref={guideRef}><GuideView guide={data.guide} contactName={data.contact?.name} eventType={data.event_type} interactive onSendSelections={sendPicks} /></div>
-            {data.requests.length > 0 && (
-              <div className="gsec no-print">
-                <h3>Your questions & requests</h3>
-                {data.requests.map((r) => (
-                  <div key={r.id} className="check" style={{ display: 'block' }}>
-                    <div className="row" style={{ gap: 8 }}><span className="pill">{r.kind === 'change' ? 'Change' : 'Question'}</span><span>{r.body}</span></div>
-                    <div className="small" style={{ marginTop: 6, color: r.answer || r.applied ? 'var(--good)' : 'var(--slate)' }}>{r.answer ? `Coordinator: ${r.answer}` : r.applied ? '✓ Confirmed by your coordinator' : r.status === 'open' ? 'With your coordinator' : 'Handled by your coordinator'}</div>
-                  </div>
-                ))}
+        <>
+          <div ref={guideRef}><GuideView guide={data.guide} contactName={data.contact?.name} interactive onSendSelections={sendPicks} /></div>
+          <div className="client-wrap">
+            <div className="stack">
+              {data.requests.length > 0 && (
+                <div className="gsec no-print">
+                  <h3>Your questions & requests</h3>
+                  {data.requests.map((r) => (
+                    <div key={r.id} className="check" style={{ display: 'block' }}>
+                      <div className="row" style={{ gap: 8 }}><span className="pill">{r.kind === 'change' ? 'Change' : 'Question'}</span><span>{r.body}</span></div>
+                      <div className="small" style={{ marginTop: 6, color: r.answer || r.applied ? 'var(--good)' : 'var(--slate)' }}>{r.answer ? `Coordinator: ${r.answer}` : r.applied ? '✓ Confirmed by your coordinator' : r.status === 'open' ? 'With your coordinator' : 'Handled by your coordinator'}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <RequestBox token={token} onSent={flash} />
+              {data.email_enabled && <EmailGuide token={token} data={data} guideRef={guideRef} onSent={load} />}
+              <div className="share-row no-print">
+                <button className="btn ghost" onClick={savePdf} disabled={saving}>{saving ? <><span className="spinner dark" /> Preparing PDF…</> : 'Save as PDF'}</button>
               </div>
-            )}
-            <RequestBox token={token} onSent={flash} />
-            {data.email_enabled && <EmailGuide token={token} data={data} guideRef={guideRef} onSent={load} />}
-            <div className="share-row no-print">
-              <button className="btn ghost" onClick={savePdf} disabled={saving}>{saving ? <><span className="spinner" /> Preparing PDF…</> : 'Save as PDF'}</button>
+              <p className="small muted" style={{ textAlign: 'center' }}>Listed prices are Fitler Club's event menu prices. Your coordinator confirms every detail, and pricing, in your proposal and contract.</p>
             </div>
-            <p className="small muted" style={{ textAlign: 'center' }}>Indicative information only. Your coordinator confirms dates, pricing and vendors in your proposal and contract.</p>
+            <FaqPanel token={token} />
           </div>
-          <FaqPanel token={token} />
-        </div>
+        </>
       )}
       {toast && <div className="toast">{toast}</div>}
     </div>

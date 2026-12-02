@@ -10,7 +10,6 @@ const unlines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
 function InquiryTab({ e, reload, flash }) {
   const [reply, setReply] = useState(e.reply_draft || '');
   const [busy, setBusy] = useState('');
-  const [track, setTrack] = useState(e.event_type === 'social' ? 'social' : 'corporate');
   const flags = useMemo(() => checkText(reply), [reply]);
   const t = e.triage || {};
   const x = t.extracted || {};
@@ -21,11 +20,17 @@ function InquiryTab({ e, reload, flash }) {
     try { await api(`/events/${e.id}/send-reply`, { method: 'POST', body: { reply } }); flash('Reply sent (logged; email sending is off in the prototype)'); reload(); }
     catch (err) { flash(err.message); } finally { setBusy(''); }
   };
-  const sendConcierge = async () => {
-    setBusy('concierge');
-    try { await api(`/events/${e.id}/send-concierge`, { method: 'POST', body: { event_type: track } }); flash('Concierge link sent'); reload(); }
+  const sendProposal = async () => {
+    setBusy('proposal');
+    try { await api(`/events/${e.id}/send-proposal`, { method: 'POST' }); flash('Marked as proposal sent'); reload(); }
     catch (err) { flash(err.message); } finally { setBusy(''); }
   };
+  const markBooked = async () => {
+    setBusy('booked');
+    try { await api(`/events/${e.id}/mark-booked`, { method: 'POST' }); flash('Booked: the client can now open their planning concierge'); reload(); }
+    catch (err) { flash(err.message); } finally { setBusy(''); }
+  };
+  const PROPOSAL_LINE = 'Once you book, you will get access to your Fitler Club planning concierge: a private page to share your event details, see your plan in one place and send us any changes.';
   const retriage = async () => {
     setBusy('triage');
     try { const r = await api(`/events/${e.id}/triage`, { method: 'POST' }); flash(`Re-triaged (${r.engine})`); reload(); }
@@ -82,20 +87,30 @@ function InquiryTab({ e, reload, flash }) {
 
         {e.status !== 'inquiry' && (
           <div className="card">
-            <h3>After the site visit</h3>
-            {e.status === 'replied' ? (
+            <h3>Proposal and booking</h3>
+            {e.event_type !== 'corporate' && <div className="notice" style={{ marginBottom: 12 }}>The concierge covers corporate events for now. Handle this event personally.</div>}
+            {e.status === 'replied' && (
               <>
-                <p className="muted" style={{ marginTop: 0 }}>Once you've toured the club together, send the client the concierge. It guides them through planning and builds their personalised guide for you to review.</p>
-                <div className="row">
-                  <span className="small muted">Track:</span>
-                  {['corporate', 'social'].map((k) => <button key={k} className={`chip ${track === k ? 'on' : ''}`} onClick={() => setTrack(k)}>{k === 'corporate' ? 'Corporate' : 'Social'}</button>)}
-                  <button className="btn brass" style={{ marginLeft: 'auto' }} onClick={sendConcierge} disabled={!!busy}>{busy === 'concierge' ? <span className="spinner" /> : 'Send concierge link'}</button>
+                <p className="muted" style={{ marginTop: 0 }}>Send the proposal from Tripleseat as usual. Add this line so the client hears about the concierge; they get access only once they book.</p>
+                <div className="quote" style={{ fontSize: 16 }}>{PROPOSAL_LINE}</div>
+                <div className="row" style={{ marginTop: 12, justifyContent: 'flex-end' }}>
+                  <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(PROPOSAL_LINE); flash('Line copied'); }}>Copy line</button>
+                  <button className="btn" onClick={sendProposal} disabled={!!busy}>{busy === 'proposal' ? <span className="spinner" /> : 'Mark proposal sent'}</button>
                 </div>
-                {(e.event_type === 'wedding' || e.event_type === 'mitzvah') && <div className="notice" style={{ marginTop: 10 }}>Weddings and mitzvahs stay on the hand-held process in v1; you can still send the corporate or social track if helpful.</div>}
               </>
-            ) : (
+            )}
+            {e.status === 'proposal_sent' && (
+              <>
+                <div className="row"><span className="pill good">✓ Proposal sent</span><span className="small muted">The client knows about the concierge but can't open it yet.</span></div>
+                <p className="muted">When the client signs, mark the event as booked. That opens their planning concierge.</p>
+                <div className="row" style={{ justifyContent: 'flex-end' }}>
+                  <button className="btn" onClick={markBooked} disabled={!!busy || e.event_type !== 'corporate'}>{busy === 'booked' ? <span className="spinner" /> : 'Mark booked & open client access'}</button>
+                </div>
+              </>
+            )}
+            {!['replied', 'proposal_sent'].includes(e.status) && (
               <div className="stack">
-                <div className="row"><span className="pill good">✓ Concierge sent</span><span className="small muted">{e.intake?.submitted_at ? `Client completed it ${timeAgo(e.intake.submitted_at)}` : 'Waiting for the client'}</span></div>
+                <div className="row"><span className="pill good">✓ Booked</span><span className="small muted">{e.intake?.submitted_at ? `Client completed the concierge ${timeAgo(e.intake.submitted_at)}` : 'Client access is open; waiting for the client'}</span></div>
                 <div className="row" style={{ flexWrap: 'nowrap' }}>
                   <input className="input" readOnly value={link} onFocus={(ev) => ev.target.select()} />
                   <button className="btn ghost sm" onClick={() => { navigator.clipboard?.writeText(link); flash('Link copied'); }}>Copy</button>
@@ -117,7 +132,7 @@ function GuideTab({ e, reload, flash }) {
   const [override, setOverride] = useState('');
   const flags = useMemo(() => (g ? checkGuide(g) : []), [g]);
   if (!g) {
-    return <div className="card"><h3>No guide yet</h3><p className="muted">The planning guide is drafted automatically when the client finishes the concierge intake{e.status === 'concierge_sent' ? '. The link has been sent.' : '.'}</p>
+    return <div className="card"><h3>No guide yet</h3><p className="muted">The planning guide is drafted automatically when the booked client finishes the concierge{e.status === 'concierge_sent' ? '. Their access is open.' : '.'}</p>
       {e.status === 'concierge_sent' && <a className="btn sm" href={`/c/${e.client_token}`} target="_blank" rel="noreferrer">Open the client concierge ↗</a>}</div>;
   }
   const setSec = (i, patch) => setG({ ...g, sections: g.sections.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
@@ -134,7 +149,7 @@ function GuideTab({ e, reload, flash }) {
 
   return (
     <div className="stack">
-      <div className="card tight" style={{ position: 'sticky', top: 64, zIndex: 5 }}>
+      <div className="card tight" style={{ position: 'sticky', top: 70, zIndex: 5 }}>
         <div className="spread">
           <div className="row">
             {['edit', 'preview'].map((m) => <button key={m} className={`chip ${mode === m ? 'on' : ''}`} onClick={() => setMode(m)}>{m === 'edit' ? 'Review & edit' : 'Preview as client'}</button>)}
@@ -152,7 +167,7 @@ function GuideTab({ e, reload, flash }) {
         {flags.length > 0 && <input className="input" style={{ marginTop: 8 }} placeholder="To share anyway, note why these flags are acceptable (logged)" value={override} onChange={(ev) => setOverride(ev.target.value)} />}
       </div>
 
-      {mode === 'preview' ? <GuideView guide={g} contactName={e.contact?.name} eventType={e.event_type} /> : (
+      {mode === 'preview' ? <GuideView guide={g} contactName={e.contact?.name} /> : (
         <div className="stack">
           <div className="notice">Every edit is checked live against the client's “never” list. Try typing <i>“Great news, your date is confirmed”</i> into any section.</div>
           <div className="card">
@@ -164,7 +179,7 @@ function GuideTab({ e, reload, flash }) {
               const bad = checkText(`${s.heading}\n${s.body}\n${lines(s.items)}`).length > 0;
               return (
                 <div className="card" key={s.id} style={bad ? { borderColor: 'var(--bad)' } : null}>
-                  <input className="input" style={{ fontFamily: 'var(--serif)', fontSize: 18, fontWeight: 600, border: 0, padding: '0 0 6px' }} value={s.heading} onChange={(ev) => setSec(i, { heading: ev.target.value })} />
+                  <input className="input" style={{ fontFamily: 'var(--display)', fontSize: 14, letterSpacing: '.14em', textTransform: 'uppercase', border: 0, padding: '0 0 6px' }} value={s.heading} onChange={(ev) => setSec(i, { heading: ev.target.value })} />
                   <textarea className="input" rows={2} value={s.body} onChange={(ev) => setSec(i, { body: ev.target.value })} placeholder="Short paragraph" />
                   <textarea className="input" style={{ marginTop: 8 }} rows={Math.min(8, Math.max(3, (s.items || []).length + 1))} value={lines(s.items)} onChange={(ev) => setSec(i, { items: ev.target.value.split('\n') })} placeholder="One point per line" onBlur={(ev) => setSec(i, { items: unlines(ev.target.value) })} />
                 </div>
@@ -192,8 +207,9 @@ function BriefTab({ e, reload, flash }) {
   const [applying, setApplying] = useState(false);
   if (!e.brief) return <div className="card"><h3>No brief yet</h3><p className="muted">The internal brief and BEO draft are produced from the client's concierge answers.</p></div>;
   const b = e.brief;
-  const rows = [['Event type', b.event_type], ['Guest count', b.guest_count], ['Date window', b.date_window], ['Space', b.space_preference], ['F&B direction', b.fnb_direction], ['Dietary', b.dietary],
-    ['AV needs', b.av_needs], ['Timeline', b.timeline], ['Parking / arrival', b.parking], ['Add-ons of interest', b.addons_interest], ['Vendors', b.vendors], ['Approvers', b.approvers], ['Budget', b.budget], ['Open questions', b.open_questions], ['Client notes', b.client_notes]];
+  // Briefing fields come from the same plan as the BEO (space, setup, meals, parking match exactly).
+  const rows = [['Event type', b.event_type], ['Guest count', b.guest_count], ['Date', b.date_window], ['Space', b.space || b.space_preference], ['Setup', b.setup], ['Meals', b.meals || b.fnb_direction], ['Bar', b.bar], ['Dietary', b.dietary],
+    ['AV needs', b.av_needs], ['Timeline', b.timeline], ['Guest arrival (client)', b.guest_arrival], ['Parking', b.parking], ['Approvers', b.approvers], ['Budget', b.budget], ['Open questions', b.open_questions], ['Client notes', b.client_notes]].filter(([, v]) => v !== undefined && v !== '');
   const check = async () => {
     setBusy(true);
     try { const r = await api(`/events/${e.id}/check-change`, { method: 'POST', body: { message: msg } }); setResult(r.request); reload(true); }

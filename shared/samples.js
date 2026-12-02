@@ -1,4 +1,4 @@
-// Sample inquiries for the live demo (fictional clients).
+// Sample corporate inquiries for the live demo (fictional clients).
 export const SAMPLE_INQUIRIES = [
   {
     label: 'Corporate offsite',
@@ -6,14 +6,14 @@ export const SAMPLE_INQUIRIES = [
     text: "Hello, I'm the executive assistant to the CEO at Brightwater Health. We're planning our quarterly leadership offsite for 28 people on February 19th: a strategy session during the day and a seated dinner in the evening. We'll need a screen for presentations and ideally somewhere quiet for two breakout groups. Could you let me know what you'd suggest?",
   },
   {
-    label: 'Member birthday',
-    contact: { name: 'Lauren Mitchell', email: 'lauren.m@example.com', company: '', is_member: true },
-    text: "Hi! I'm a member and I'd love to host a surprise 50th birthday for my husband on April 18, around 60 friends, cocktail party style. He loves jazz and great wine. Would love some ideas!",
+    label: 'Board dinner',
+    contact: { name: 'Elena Park', email: 'elena.park@example.com', company: 'Rittenhouse Capital Partners', is_member: true },
+    text: "Hi, I'm organizing a dinner for our board of directors on March 4, about 24 guests: a private room, a plated dinner and a short presentation beforehand. What would you suggest?",
   },
   {
     label: 'Short-notice reception',
     contact: { name: 'Marcus Reid', email: 'marcus@example.org', company: 'Schuylkill River Arts Fund', is_member: false },
-    text: 'We are looking for a venue for a donor appreciation reception on November 19 for about 150 guests. Our budget is $8k. Do you have anything?',
+    text: 'We are looking for a venue for a donor appreciation reception on December 17 for about 150 guests. Our budget is $8k. Do you have anything?',
   },
 ];
 

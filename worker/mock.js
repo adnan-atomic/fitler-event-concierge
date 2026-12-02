@@ -1,6 +1,7 @@
 // Deterministic "template AI" used when no Anthropic key is configured or a model call fails.
-// It keeps the demo working offline and doubles as the fallback shape for model output.
-import { KB, money, range } from '../shared/kb.js';
+// It also builds the single event PLAN that the guide, the internal briefing and the BEO all
+// read from, so room setup, menus and parking can never disagree between them.
+import { KB, money, priceText, spaceById, minimumFor } from '../shared/kb.js';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?/i;
@@ -13,22 +14,24 @@ export function parseGuests(text = '') {
 }
 
 export function parseDate(text = '', now = new Date()) {
-  const m = text.match(MONTH_RE);
+  const m = String(text || '').match(MONTH_RE);
   if (!m) return null;
   const mi = MONTHS.indexOf(m[1].slice(0, 3).toLowerCase());
   const day = Number(m[2]);
   const year = m[3] ? Number(m[3]) : now.getUTCFullYear();
   let d = new Date(Date.UTC(year, mi, day));
   if (!m[3] && d < now) d = new Date(Date.UTC(year + 1, mi, day));
-  return { label: m[0].trim(), iso: d.toISOString().slice(0, 10), daysOut: Math.round((d - now) / 86400000) };
+  // If the client named the weekday ("Thursday, April 15"), trust it for weekday-based minimums.
+  const named = String(text).match(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\b/i);
+  const weekday = named ? ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(named[1].toLowerCase()) : d.getUTCDay();
+  return { label: m[0].trim(), iso: d.toISOString().slice(0, 10), daysOut: Math.round((d - now) / 86400000), weekday, month: d.getUTCMonth() };
 }
 
+// Corporate events only for now. Anything else is flagged for the coordinator to handle personally.
 export function detectType(text = '') {
   const t = text.toLowerCase();
-  if (/\bwedding|rehearsal dinner|engagement party/.test(t)) return 'wedding';
-  if (/mitzvah/.test(t)) return 'mitzvah';
-  if (/donor|fundraiser|gala|nonprofit|non-profit|foundation|\bfund\b|offsite|off-site|conference|board meeting|client|launch|our team|company|corporate|summit|workshop|quarterly|leadership|panel|investor|firm|holiday party for (?:our|the) (?:team|staff|office)|ceo|cfo/.test(t)) return 'corporate';
-  return 'social';
+  if (/\bwedding|rehearsal dinner|engagement party|mitzvah|birthday|anniversary party|bridal|baby shower/.test(t)) return 'other';
+  return 'corporate';
 }
 
 function formatFrom(text = '') {
@@ -41,77 +44,80 @@ function formatFrom(text = '') {
   return 'reception';
 }
 
-function capOf(s, format) {
-  if (format === 'reception') return s.reception;
-  if (format === 'screening') return s.theatre || 0;
-  if (format === 'meeting') return Math.max(s.seated, s.theatre || 0);
-  return s.seated;
+const SUITS = {
+  meeting: /meeting/i, 'seated dinner': /dinner/i, reception: /reception|cocktail|happy/i,
+  'daytime meal': /breakfast|brunch|lunch/i, screening: /meeting|parties/i,
+};
+function capFor(s, format) {
+  const c = s.caps || {};
+  if (format === 'reception') return c.reception ?? c.max;
+  if (format === 'meeting' || format === 'screening') return c.theatre ?? c.seated ?? c.max;
+  return c.seated ?? c.max;
 }
+const capText = (s) => s.capacity.join(', ');
 
-export function suggestSpaces(guests, format, type) {
+export function suggestSpaces(guests, format, withDinner = false) {
   const g = guests || 40;
-  const pool = format === 'meeting' ? KB.spaces.filter((s) => ['boardroom', 'gallery', 'hall'].includes(s.id)) : KB.spaces;
-  const roomy = (s) => (capOf(s, format) >= g * 1.15 ? 0 : 1); // prefer some headroom
-  const fits = pool.filter((s) => capOf(s, format) >= g).sort((a, b) => roomy(a) - roomy(b) || capOf(a, format) - capOf(b, format));
+  const pool = KB.spaces.filter((s) => s.functions.some((f) => SUITS[format]?.test(f)) && (format !== 'screening' || s.id === 'screening'));
+  const roomy = (s) => (capFor(s, format) >= g * 1.15 ? 0 : 1); // prefer a little headroom
+  const fits = pool.filter((s) => capFor(s, format) >= g).sort((a, b) => roomy(a) - roomy(b) || capFor(a, format) - capFor(b, format));
   const out = fits.slice(0, 2).map((s, i) => ({
-    space_id: s.id, name: s.name, capacity: capOf(s, format),
-    reason: `${i === 0 ? 'Best fit' : 'Alternative'}: holds ${capOf(s, format)} for a ${format}. Highlights: ${s.features.slice(0, 2).join(', ')}.`,
+    space_id: s.id, name: s.name, capacity: capFor(s, format),
+    reason: `${i === 0 ? 'Best fit' : 'Alternative'}: ${s.level}, ${s.sqft.toLocaleString('en-US')} sq ft, capacity ${capText(s)}.`,
   }));
-  if (type === 'corporate' && format === 'meeting' && g <= 40 && !out.find((s) => s.space_id === 'pdr')) {
-    out.push({ space_id: 'pdr', name: 'Private Dining Room', capacity: 40, reason: 'Pair with the meeting space for a seated team dinner.' });
+  if (withDinner && format === 'meeting' && out[0]) {
+    const dinner = KB.spaces.filter((s) => /dinner/i.test(s.functions.join(' ')) && capFor(s, 'seated dinner') >= g && s.id !== out[0].space_id)
+      .sort((a, b) => capFor(a, 'seated dinner') - capFor(b, 'seated dinner'))[0];
+    if (dinner && !out.find((x) => x.space_id === dinner.id)) out.push({ space_id: dinner.id, name: dinner.name, capacity: capFor(dinner, 'seated dinner'), reason: `For the dinner: seats ${capFor(dinner, 'seated dinner')}.` });
   }
-  if (!out.length) out.push({ space_id: 'hall', name: 'Main Event Hall', capacity: 500, reason: 'Largest space; this group size may need a full buyout.' });
+  if (!out.length) { const b = spaceById('ballroom'); out.push({ space_id: b.id, name: b.name, capacity: b.caps.max, reason: 'Largest space in the Event Complex.' }); }
   return out;
 }
 
-function menuFor(format, timing = '') {
-  const t = `${format} ${timing}`.toLowerCase();
-  const by = (id) => KB.menus.find((m) => m.id === id);
-  if (/breakfast|morning/.test(t)) return by('breakfast');
-  if (/brunch/.test(t)) return by('brunch');
-  if (/family/.test(t)) return by('family');
-  if (/plated|seated|evening/.test(t)) return by('plated');
-  if (/midday|lunch|daytime|meeting|full day/.test(t)) return by('lunch');
-  return by('reception');
-}
-
 const joinList = (arr) => (arr.length <= 1 ? arr.join('') : `${arr.slice(0, -1).join(', ')} and ${arr[arr.length - 1]}`);
+
+// Client answers are written in the first person ("our COO"). The guide speaks to the client,
+// so never paste them unchanged: turn first-person wording into second person.
+export function yours(text = '') {
+  return String(text || '').trim().replace(/\.$/, '')
+    .replace(/\bI am\b/g, 'you are').replace(/\bI'm\b/gi, "you're").replace(/\bI've\b/gi, "you've").replace(/\bI'll\b/gi, "you'll")
+    .replace(/\bwe're\b/gi, (m) => (m[0] === 'W' ? "You're" : "you're")).replace(/\bwe've\b/gi, (m) => (m[0] === 'W' ? "You've" : "you've"))
+    .replace(/\bwe'll\b/gi, (m) => (m[0] === 'W' ? "You'll" : "you'll"))
+    .replace(/\b(our|my)\b/g, 'your').replace(/\b(Our|My)\b/g, 'Your').replace(/\b(ours|mine)\b/gi, 'yours')
+    .replace(/\bwe\b/g, 'you').replace(/\bWe\b/g, 'You').replace(/\bus\b/g, 'you').replace(/\bI\b/g, 'you');
+}
 
 export function mockTriage(inquiry, contact = {}) {
   const guests = parseGuests(inquiry);
   const date = parseDate(inquiry);
   const type = detectType(inquiry);
   const format = formatFrom(inquiry);
-  const spaces = suggestSpaces(guests, format, type);
+  const withDinner = /dinner/i.test(inquiry);
+  const spaces = suggestSpaces(guests, format, withDinner);
   const isMember = !!contact.is_member || /\bI(?:'m| am) a member|\bmember\b/i.test(inquiry);
   const planner = /planner|agency|on behalf of|assistant to|\bEA\b|executive assistant|coordinator for/i.test(inquiry);
-  const menu = menuFor(format, /dinner/i.test(inquiry) ? 'evening' : '');
-  const estFnb = guests ? guests * ((menu.pp[0] + menu.pp[1]) / 2 + 40) : null;
-  const top = KB.spaces.find((s) => s.id === spaces[0].space_id);
+  const top = spaceById(spaces[0].space_id);
 
   const signals = [];
-  signals.push(guests ? { label: 'Capacity', value: `${guests} guests fits the ${spaces[0].name} (up to ${spaces[0].capacity})`, tone: 'good' }
+  signals.push(guests ? { label: 'Capacity', value: `${guests} guests fits ${top.name} (${capText(top)})`, tone: 'good' }
     : { label: 'Capacity', value: 'Guest count not stated. Ask.', tone: 'warn' });
-  signals.push(isMember ? { label: 'Membership', value: 'Member: more flexibility on minimums', tone: 'good' }
+  signals.push(isMember ? { label: 'Membership', value: 'Member: preferred event pricing applies', tone: 'good' }
     : { label: 'Membership', value: 'Non-member', tone: 'neutral' });
   if (date) {
     signals.push(date.daysOut < 21
       ? { label: 'Lead time', value: `${date.daysOut} days out. Short notice${isMember ? ', but a member' : '; be selective'}.`, tone: isMember ? 'warn' : 'bad' }
       : { label: 'Lead time', value: `${date.daysOut} days out`, tone: 'good' });
   } else signals.push({ label: 'Lead time', value: 'No date given. Ask for options.', tone: 'warn' });
-  if (estFnb && top?.fnbMin) {
-    signals.push(estFnb >= top.fnbMin[0]
-      ? { label: 'F&B minimum', value: `Indicative spend ~${money(estFnb)} likely meets the minimum`, tone: 'good' }
-      : { label: 'F&B minimum', value: `Indicative spend ~${money(estFnb)} may fall short of the minimum`, tone: 'warn' });
-  }
+  const min = date ? minimumFor(top, date.weekday) : null;
+  if (min) signals.push({ label: 'Minimum', value: `${top.name} on a ${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][date.weekday]}: ${money(min.amount)} minimum (food, beverage and rental)`, tone: 'neutral' });
   const budgetTxt = (inquiry.match(/\$\s?(\d[\d,.]*)\s*(k)?/i) || []);
   const budgetNum = budgetTxt[1] ? Number(budgetTxt[1].replace(/,/g, '')) * (budgetTxt[2] ? 1000 : 1) : null;
-  if (budgetNum && top?.fnbMin && budgetNum < top.fnbMin[0]) {
-    const i = signals.findIndex((x) => x.label === 'F&B minimum'); if (i >= 0) signals.splice(i, 1);
-    signals.push({ label: 'Budget', value: `Stated budget ${money(budgetNum)} is below the ${top.name} minimum (from ${money(top.fnbMin[0])})`, tone: 'bad' });
+  const lowestMin = top.minimums.length ? Math.min(...top.minimums.map((m) => m.amount)) : null;
+  if (budgetNum && lowestMin && budgetNum < (min?.amount || lowestMin)) {
+    signals.push({ label: 'Budget', value: `Stated budget ${money(budgetNum)} is below the ${top.name} minimum (${money(min?.amount || lowestMin)})`, tone: 'bad' });
   }
   if (planner) signals.push({ label: 'Who is asking', value: 'Assistant or professional planner', tone: 'neutral' });
-  if (type === 'wedding' || type === 'mitzvah') signals.push({ label: 'Event type', value: `${type[0].toUpperCase() + type.slice(1)}: hand-held track, outside concierge v1`, tone: 'warn' });
+  if (type !== 'corporate') signals.push({ label: 'Event type', value: 'Not a corporate event. The concierge covers corporate events for now; handle personally.', tone: 'warn' });
 
   const bad = signals.filter((s) => s.tone === 'bad').length;
   const warn = signals.filter((s) => s.tone === 'warn').length;
@@ -120,16 +126,15 @@ export function mockTriage(inquiry, contact = {}) {
   const missing = [];
   if (!guests) missing.push('your approximate guest count');
   if (!date) missing.push('the dates you are considering');
-  missing.push(type === 'corporate' ? 'a rough outline of the agenda' : 'the feel you have in mind for the evening');
+  missing.push('a rough outline of the agenda');
   if (!/budget|\$/.test(inquiry)) missing.push('whether you are working to a budget');
 
   const first = (contact.name || 'there').split(' ')[0];
-  const occasion = `your ${type === 'corporate' ? 'event' : 'celebration'}${guests ? ` for ${guests}` : ''}`;
   const reply = `Hi ${first},
 
-Thank you so much for reaching out to Fitler Club about ${occasion}. I'd love to help bring it together.
+Thank you so much for reaching out to Fitler Club about your event${guests ? ` for ${guests}` : ''}. I'd love to help bring it together.
 
-From what you've shared, the ${spaces[0].name} comes to mind first. It comfortably holds ${spaces[0].capacity}, and guests love the ${KB.spaces.find((s) => s.id === spaces[0].space_id)?.features[0]}.${spaces[1] ? ` The ${spaces[1].name} could also work well, depending on the format.` : ''}${date ? ` I'll check our calendar for ${date.label} and come back to you with options.` : ''}
+From what you've shared, ${top.name} comes to mind first (${capText(top)}).${spaces[1] ? ` ${spaces[1].name} could also work well, depending on the format.` : ''}${date ? ` I'll check our calendar for ${date.label} and come back to you with options.` : ''}
 
 So I can put together the right proposal, could you share ${joinList(missing.slice(0, 3))}?
 
@@ -149,133 +154,246 @@ Fitler Club Events`;
 
 const list = (arr) => (arr || []).filter(Boolean);
 const asArr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+const menuById = (id) => KB.menus.find((m) => m.id === id);
+
+// Parking and arrival: one wording, from Know Before You Go, used by the guide, briefing and BEO.
+export function parkingPlan() {
+  return `Rideshare drop-off at the Garden entrance (continue down Ludlow Street); valet drop-off, if booked, at the corner at the bottom of the street; nearby parking at ${KB.arrival.garages.join('; ')}`;
+}
+
+// Meals for the day, from the client's answers and agenda. Lunch has no menu yet: say so, never invent one.
+export function mealsFor(a, month) {
+  const text = `${a.agenda || ''} ${asArr(a.format).join(' ')} ${a.timing || ''} ${a.fnb || ''}`.toLowerCase();
+  const fullDay = /full day|multi/.test(a.timing || '');
+  const meals = [];
+  if (/breakfast|morning|coffee|continental/.test(text) || fullDay) meals.push({ meal: 'Breakfast', ...pick(menuById('continental')) });
+  if (/lunch|midday/.test(text) || fullDay) meals.push({ meal: 'Lunch', menu_id: null, name: 'Menu to be confirmed with your coordinator', price: null, unit: null });
+  if (/cocktail|reception|drinks|networking|hors|passed|stations/.test(text)) meals.push({ meal: 'Reception', ...pick(menuById('passed1')) });
+  if (/dinner|plated|buffet/.test(text)) {
+    const buffet = /buffet/.test(text);
+    const m = buffet ? menuById(month != null && month >= 2 && month <= 7 ? 'buffet_ss' : 'buffet_fw') : menuById('plated');
+    meals.push({ meal: 'Dinner', ...pick(m) });
+  }
+  if (!meals.length) meals.push(/evening/.test(text) ? { meal: 'Reception', ...pick(menuById('passed1')) } : { meal: 'Breakfast', ...pick(menuById('continental')) });
+  return meals;
+}
+function pick(m) { return { menu_id: m.id, name: m.name, price: m.price, unit: m.unit, note: m.note || null }; }
+
+export function barFor(a, hours) {
+  const premium = /premium|full/i.test(a.bar || '');
+  const none = /no bar|none/i.test(a.bar || '');
+  if (none) return null;
+  const b = KB.bar.find((x) => x.id === (premium ? 'premium' : 'deluxe'));
+  const h = Math.max(1, hours || 3);
+  return { id: b.id, name: b.name, hours: h, perPerson: b.firstHour + b.addlHour * (h - 1), firstHour: b.firstHour, addlHour: b.addlHour };
+}
+
+const dinnerSetupFor = (space) => (space.id === 'ballroom' ? 'rounds' : ['founders', 'chefs'].includes(space.id) ? 'one table' : 'seated dinner');
+// One setup wording, shared by the guide and the BEO. Dinner moves to a dinner room if the main room doesn't host dinners.
+function setupFor(space, format, hasDinner, dinnerSpace) {
+  const meetingSetup = space.caps.theatre ? 'Theater style' : 'Conference seating';
+  if (format === 'meeting') {
+    if (!hasDinner) return meetingSetup;
+    return dinnerSpace.id === space.id ? `${meetingSetup} for sessions; ${dinnerSetupFor(space)} for dinner` : `${meetingSetup} for sessions; dinner in ${dinnerSpace.name} (${dinnerSetupFor(dinnerSpace)})`;
+  }
+  if (format === 'seated dinner') return dinnerSetupFor(space).replace(/^./, (c) => c.toUpperCase());
+  return 'Reception with high-top tables';
+}
+
+function rentalAmount(space, evening, hours) {
+  const r = space.rental || '';
+  const pm = r.match(/PM \$([\d,]+)/); const am = r.match(/AM \$([\d,]+)/);
+  if (am && pm) return Number((evening ? pm : am)[1].replace(/,/g, ''));
+  const n = Number((r.match(/\$([\d,]+)/) || [])[1]?.replace(/,/g, ''));
+  if (!n) return 0;
+  return /per hour/.test(r) ? n * (hours || 3) : n;
+}
+
+function runFor(meals, space, fullDay, evening, format, agenda = '', dinnerSpace = null) {
+  const dinnerAt = dinnerSpace && dinnerSpace.id !== space.id ? ` in ${dinnerSpace.name}` : '';
+  if (fullDay) {
+    return list([
+      meals.some((m) => m.meal === 'Breakfast') ? '8:30 — Arrival and Continental Breakfast' : '8:30 — Arrival',
+      `9:00 — Opening session in ${space.name}`, '10:30 — Break',
+      meals.some((m) => m.meal === 'Lunch') ? '12:30 — Lunch' : null,
+      '1:30 — Afternoon sessions', '4:30 — Wrap-up',
+      meals.some((m) => m.meal === 'Reception') ? "6:00 — Reception with passed hors d'oeuvres" : null,
+      meals.some((m) => m.meal === 'Dinner') ? `7:00 — Dinner${dinnerAt}` : null,
+    ]);
+  }
+  if (evening) {
+    return list([
+      meals.some((m) => m.meal === 'Reception') ? "6:00 — Reception with passed hors d'oeuvres" : '6:00 — Guests arrive',
+      meals.some((m) => m.meal === 'Dinner') ? `7:00 — Dinner${dinnerAt}` : null,
+      /remark|speech|toast|keynote|presentation|address/i.test(agenda) ? '8:15 — Remarks' : null,
+      '9:30 — Close',
+    ]);
+  }
+  return list([
+    meals.some((m) => m.meal === 'Breakfast') ? '8:30 — Arrival and Continental Breakfast' : '9:00 — Arrival',
+    `9:00 — ${format === 'meeting' ? 'Meeting' : 'Program'} in ${space.name}`,
+    meals.some((m) => m.meal === 'Lunch') ? '12:30 — Lunch' : null,
+    '1:30 — Close',
+  ]);
+}
+
+export function withMeridiem(time, evening) {
+  if (/am|pm/i.test(time)) return time;
+  const h = Number(String(time).split(':')[0]);
+  return `${time} ${evening || h === 12 || (h >= 1 && h <= 5) ? 'PM' : 'AM'}`;
+}
+
+// Re-time an existing BEO menu after the run of show changes.
+export function retimeMenu(menu, timeline) {
+  if (!menu?.items) return menu;
+  const meals = menu.items.map((i) => ({ meal: i.meal, name: i.selection, price: i.price, unit: i.unit }));
+  return { ...menu, ...beoMenu(meals, timeline, menu.courses), notes: menu.notes };
+}
+
+// Attach times from the run of show to each meal, so the BEO menu lists every meal service.
+export function beoMenu(meals, timeline, courses) {
+  const find = (re) => (timeline || []).find((t) => re.test(t.item))?.time || '';
+  const items = meals.map((m) => ({
+    meal: m.meal, selection: m.name, time: find(m.meal === 'Breakfast' ? /breakfast|coffee|arriv/i : m.meal === 'Lunch' ? /lunch/i : m.meal === 'Reception' ? /reception|cocktail|drinks|hors/i : /dinner/i),
+    price: m.price, unit: m.unit,
+  }));
+  const dinner = meals.find((m) => m.meal === 'Dinner');
+  return { style: meals.map((m) => m.meal).join(', '), items, ...(courses ? { courses } : {}), notes: dinner?.note || '' };
+}
 
 export function mockGuide(event, coordinator = 'the Fitler Club Events Team') {
   const a = event.intake?.answers || {};
-  const type = event.event_type === 'social' ? 'social' : 'corporate';
   const guests = Number(a.guests) || event.triage?.extracted?.guests || 40;
   const formats = asArr(a.format);
-  const format = formats.some((f) => /dinner/i.test(f)) ? 'seated dinner'
-    : formats.some((f) => /meeting|presentation|breakout/i.test(f)) ? 'meeting' : 'reception';
-  const spaces = event.triage?.spaces?.length ? event.triage.spaces : suggestSpaces(guests, format, type);
-  const space = KB.spaces.find((s) => s.id === spaces[0].space_id) || KB.spaces[0];
-  const by = (id) => KB.menus.find((m) => m.id === id);
-  const fnb = a.fnb || '';
-  const menu = /family/i.test(fnb) ? by('family') : /plated/i.test(fnb) ? by('plated') : /buffet/i.test(fnb) ? by('lunch')
-    : /breakfast|brunch/i.test(fnb) ? by('brunch') : /passed|station/i.test(fnb) ? by('reception') : menuFor(format, a.timing);
-  const barTxt = a.bar || '';
-  const bar = /beer/i.test(barTxt) ? KB.bar[0] : /full|signature/i.test(barTxt) ? KB.bar[1] : /consumption/i.test(barTxt) ? KB.bar[2] : /zero/i.test(barTxt) ? KB.bar[3] : KB.bar[0];
-  const avMap = { 'Screen / projector': 'screen', Microphones: 'mics', Podium: 'podium', 'Livestream / hybrid': 'stream', 'Music / DJ sound': 'dj', Uplighting: 'uplight' };
-  const avItems = asArr(a.av).map((x) => KB.av.find((v) => v.id === avMap[x])).filter(Boolean);
-  const diet = asArr(a.dietary).filter((x) => !/none/i.test(x));
-  const driving = /driv/i.test(a.arrival || '');
-  const someDriving = /mix/i.test(a.arrival || '');
   const timing = a.timing || '';
-  const evening = /evening/i.test(timing);
   const fullDay = /full day|multi/i.test(timing);
+  const evening = /evening/i.test(timing);
+  const format = formats.some((f) => /meeting|breakout/i.test(f)) ? 'meeting'
+    : formats.some((f) => /dinner/i.test(f)) ? 'seated dinner' : 'reception';
+  const date = parseDate(a.date || event.triage?.extracted?.date || '');
+  const meals = mealsFor(a, date?.month);
+  const hasDinner = meals.some((m) => m.meal === 'Dinner');
+  const triSpaces = event.triage?.spaces?.filter((s) => spaceById(s.space_id)) || [];
+  const spaces = triSpaces.length ? triSpaces : suggestSpaces(guests, format, hasDinner);
+  const space = spaceById(spaces[0].space_id) || spaceById('ballroom');
+  const hostsDinner = (s) => s && s.functions.some((f) => /dinner/i.test(f)) && (s.caps.seated ?? s.caps.max) >= guests;
+  const dinnerSpace = !hasDinner ? null : hostsDinner(space) ? space
+    : spaceById(spaces.find((x) => /^For the dinner/.test(x.reason || ''))?.space_id) || suggestSpaces(guests, 'seated dinner').map((x) => spaceById(x.space_id)).find(hostsDinner) || spaceById('ballroom');
+  const setup = setupFor(space, format, hasDinner, dinnerSpace || space);
+  const bar = barFor(a, fullDay ? 2 : 3);
+  const AV_MATCH = { screen: /screen|projector/i, mics: /micro/i, podium: /podium/i, stream: /livestream|hybrid/i, tech: /technician/i };
+  const avItems = KB.av.filter((v) => asArr(a.av).some((x) => AV_MATCH[v.id]?.test(x)));
+  const diet = asArr(a.dietary).filter((x) => !/none/i.test(x));
+  const parking = parkingPlan();
+  const run = runFor(meals, space, fullDay, evening, format, `${a.agenda || ''} ${asArr(a.format).join(' ')}`, dinnerSpace);
+  // "our COO" becomes "your COO"; a bare role ("Managing partner") becomes "your approvers (Managing partner)".
+  const approverText = a.approvers ? yours(a.approvers) : '';
+  const sentence = /\b(approve|approves|sign|signs|signing|needs?|will|must|decides?|reviews?)\b/i.test(approverText);
+  const approvers = !approverText ? '' : sentence ? `your approvers (${approverText})` : /^\s*your\b/i.test(approverText) ? approverText : `your approvers (${approverText})`;
+  const min = minimumFor(space, date?.weekday);
 
-  const run = fullDay
-    ? ['8:30 — Arrival, coffee & light breakfast', `9:00 — Opening session in the ${space.name}`, '10:30 — Break', '12:30 — Lunch',
-      '1:30 — Breakouts (Boardroom)', '4:30 — Wrap-up', '6:00 — Welcome cocktail in the Pre-function Gallery', '7:00 — Seated dinner']
-    : evening
-      ? ['5:30 — Vendor load-in & setup', '6:30 — Guests arrive; welcome drink', `7:15 — ${format === 'seated dinner' ? 'Seated dinner' : 'Stations open'}`,
-        '8:15 — Toasts or remarks', '9:00 — Dessert & coffee', '10:00 — Last call & farewell']
-      : ['Arrival & welcome', 'Main programme', 'Food & beverage service', 'Close'];
+  // Indicative estimate from listed prices: priced meals, the bar (deluxe low, premium high) and the rental fee.
+  const mealsPP = meals.reduce((s, m) => s + (m.price || 0), 0);
+  const hours = bar?.hours || 3;
+  const deluxe = KB.bar[0].firstHour + KB.bar[0].addlHour * (hours - 1);
+  const premium = KB.bar[1].firstHour + KB.bar[1].addlHour * (hours - 1);
+  const rental = rentalAmount(space, evening || hasDinner, hours);
+  const unpriced = meals.filter((m) => m.price == null).map((m) => m.meal.toLowerCase());
 
   const decisions = list([
-    !fnb || /not sure/i.test(fnb) ? 'Choose a dining style (we can share sample menus)' : `Choose your ${menu.name.toLowerCase()} menu with our culinary team`,
-    'Confirm your final guest count by the deadline in your contract',
+    hasDinner && meals.find((m) => m.meal === 'Dinner').menu_id === 'plated' ? 'Choose your appetizer, two entrées and dessert for the plated dinner' : hasDinner ? 'Confirm your dinner menu with our culinary team' : null,
+    hasDinner && guests >= 75 && meals.find((m) => m.meal === 'Dinner').menu_id === 'plated' ? 'Share entrée counts (required for 75 guests or more)' : null,
+    'Confirm your final guest count with your coordinator',
     diet.length ? 'Share final counts for each dietary need' : 'Tell us about any dietary needs as RSVPs come in',
     avItems.length ? 'Confirm AV needs and send any presentation files' : null,
-    'Pick any add-ons you would like priced in your proposal',
-    a.approvers ? `Get sign-off from your approvers (${a.approvers.replace(/\.$/, '')})` : null,
+    approvers ? `Get sign-off from ${approvers}` : null,
   ]).map((text, i) => ({ id: `d${i + 1}`, text }));
 
-  const addonIds = type === 'corporate'
-    ? ['welcome', 'signage', 'dessert', 'rooms', 'valet', 'cowork', 'screening']
-    : ['welcome', 'florals', 'latenight', 'photobooth', 'wine', 'rooms', 'valet'];
-  const options = addonIds.map((id) => KB.addons.find((x) => x.id === id)).filter(Boolean)
-    .filter((x) => x.id !== 'valet' || driving || someDriving)
-    .filter((x) => x.id !== 'rooms' || !/^no/i.test(a.rooms || ''))
-    .map((x) => ({ id: x.id, name: x.name, category: x.category, range: x.range, unit: x.unit }));
+  const options = KB.addons
+    .filter((x) => x.id !== 'rooms' || /yes|possibly/i.test(a.rooms || ''))
+    .filter((x) => x.id !== 'premium' || bar?.id !== 'premium')
+    .map((x) => ({ id: x.id, name: x.name, category: x.category, price: x.price, unit: x.unit, note: x.note || null }));
 
-  const lowEst = guests * (menu.pp[0] + (bar.pp ? bar.pp[0] : 0)) + avItems.reduce((s, v) => s + v.range[0], 0);
-  const highEst = guests * (menu.pp[1] + (bar.pp ? bar.pp[1] : 0)) + avItems.reduce((s, v) => s + v.range[1], 0);
   const name = event.contact?.name?.split(' ')[0] || 'there';
-
   const guide = {
     title: event.title || 'Your event at Fitler Club',
-    intro: `Hi ${name}, thank you for walking through the club with us. This guide pulls together everything you shared so you, your team and anyone who signs off can see the plan in one place. ${coordinator.charAt(0).toUpperCase() + coordinator.slice(1)} will keep it up to date with you.`,
+    intro: `Hi ${name}, congratulations on booking with us. This guide brings together everything you shared, so you and anyone who signs off can see the plan in one place. ${coordinator.charAt(0).toUpperCase() + coordinator.slice(1)} will keep it up to date with you.`,
+    space: { id: space.id, name: space.name, setup },
     sections: [
-      { id: 'glance', heading: 'Your event at a glance', body: a.occasion || '', items: list([
-        `Date under consideration: ${a.date || 'to be discussed'} (your coordinator confirms availability)`,
-        `Guests: about ${guests}`,
+      { id: 'glance', heading: 'Your event at a glance', body: a.occasion ? yours(a.occasion) : '', items: list([
+        `Date: ${a.date || 'to be confirmed with your coordinator'}`,
+        `Guests: ${guests}`,
         timing ? `Timing: ${timing}` : null,
         formats.length ? `Format: ${formats.join(', ')}` : null,
       ]) },
-      { id: 'spaces', heading: 'Spaces we discussed', body: `For about ${guests} guests we suggest the ${space.name}, with ${space.features.join(', ')}.`, items: list([
-        `Layout options: ${space.layouts.join(', ')}`,
-        spaces[1] ? `Also worth considering: ${spaces[1].name}` : null,
+      { id: 'spaces', heading: 'Your space', body: space.tagline || '', items: list([
+        `${space.name}, ${space.level}: ${space.sqft.toLocaleString('en-US')} sq ft${space.sqftNote ? ` ${space.sqftNote}` : ''}`,
+        `Capacity: ${capText(space)}`,
+        `Proposed setup: ${setup}`,
+        dinnerSpace && dinnerSpace.id !== space.id ? `${dinnerSpace.name}, ${dinnerSpace.level}: ${dinnerSpace.sqft.toLocaleString('en-US')} sq ft, capacity ${capText(dinnerSpace)}` : null,
+        space.note || null,
       ]) },
       { id: 'run', heading: 'Suggested run of show', body: 'A starting point to react to. We will refine the timings together.', items: run },
-      { id: 'fnb', heading: 'Food & beverage direction', body: `Based on your answers: ${menu.name.toLowerCase()}, with ${bar.name.toLowerCase()}.`, items: [
-        `${menu.name}: indicative ${range(menu.pp)} per guest`,
-        `${bar.name}: ${bar.pp ? `indicative ${range(bar.pp)} per guest` : bar.note}`,
-        'Your menu is built with our culinary team once you book.',
-      ] },
-      { id: 'dietary', heading: 'Dietary needs', body: KB.dietaryNote,
-        items: diet.length ? list([...diet, a.dietary_detail ? `Counts so far: ${a.dietary_detail}` : null]) : ['None noted yet'] },
-      { id: 'av', heading: 'AV & production', body: avItems.length ? 'In-house AV for what you described:' : 'No AV requested so far. It is easy to add later.',
-        items: avItems.map((v) => `${v.name}: indicative ${range(v.range)}`) },
-      { id: 'arrival', heading: 'Getting here & parking', body: KB.policies.parking, items: list([
-        driving ? 'Most guests are driving, so valet is worth considering (see the add-ons below).' : someDriving ? 'Some guests will drive; valet is available if helpful.' : null,
-        /yes|possibly/i.test(a.rooms || '') ? `Our ${KB.venue.hotelKeys}-room boutique hotel is in the building; a room block can be included in your proposal.` : null,
+      { id: 'fnb', heading: 'Food & beverage', body: 'From Fitler Club\'s event menus. Listed prices are per person; taxes and service charge are confirmed in your proposal.', items: list([
+        ...meals.map((m) => `${m.meal}: ${m.name}${m.price != null ? ` (${priceText(m.price, m.unit)})` : ''}`),
+        bar ? `Bar: ${bar.name}, ${bar.hours} hours (${money(bar.firstHour)} per person first hour, +${money(bar.addlHour)} per person each additional hour; tax & service charge additional)` : null,
+        ...meals.filter((m) => m.note).map((m) => m.note),
       ]) },
-      { id: 'vendors', heading: 'Vendor ideas', body: 'Suggestions only. You are always welcome to bring your own.', items: KB.vendors
-        .filter((v) => (type === 'corporate' ? /Photo|AV|Florals/.test(v.category) : !/AV production/.test(v.category)))
-        .map((v) => `${v.category}: ${v.names.join(' or ')}`) },
-      { id: 'policies', heading: 'Good to know', body: '', items: [KB.policies.guarantee, KB.policies.access, KB.policies.deposit] },
+      { id: 'dietary', heading: 'Dietary needs', body: KB.dietaryNote,
+        items: diet.length ? list([...diet, a.dietary_detail ? `Counts so far: ${yours(a.dietary_detail)}` : null]) : ['None noted yet'] },
+      { id: 'av', heading: 'AV', body: KB.avNote, items: avItems.length ? avItems.map((v) => v.name) : ['No AV requested so far. It is easy to add later.'] },
+      { id: 'arrival', heading: 'Getting here', body: KB.arrival.summary, items: list([
+        `Nearby parking: ${KB.arrival.garages.join('; ')}`,
+        /yes|possibly/i.test(a.rooms || '') ? `Fitler Club has ${KB.hotel.rooms} hotel rooms (${KB.hotel.mix}). ${KB.hotel.note}` : null,
+      ]) },
+      { id: 'policies', heading: 'Good to know', body: '', items: list([
+        min && min.amount ? `${space.name} has a ${money(min.amount)} minimum on ${min.label === 'Any day' ? 'any day' : min.label}. ${KB.minimumNote}` : null,
+        KB.confirmedByCoordinator,
+        event.contact?.is_member ? KB.membership : null,
+      ]) },
     ],
     decisions,
     next_steps: [
-      { owner: 'Fitler Club', text: 'Review your answers and come back with date options and a proposal' },
-      { owner: 'You', text: a.approvers ? `Share this guide with the people who sign off (${a.approvers.replace(/\.$/, '')})` : 'Share this guide with anyone who needs to weigh in' },
-      { owner: 'You', text: 'Tick any add-ons you are curious about and send us your questions' },
-      { owner: 'Fitler Club', text: 'Set up a menu conversation with our culinary team once you book' },
+      { owner: 'Fitler Club', text: 'Confirm the details above with you and share your event order' },
+      { owner: 'You', text: approvers ? `Share this guide with ${approvers}` : 'Share this guide with anyone who needs to weigh in' },
+      { owner: 'You', text: 'Tick any extras you are curious about and send us your questions' },
+      { owner: 'Fitler Club', text: hasDinner ? 'Set up your menu conversation with our culinary team' : 'Walk through the final timings with you' },
     ],
     options,
-    estimate: { low: Math.round(lowEst / 100) * 100, high: Math.round(highEst / 100) * 100, guests,
-      note: 'Indicative only. Excludes add-ons, service charge and tax. Your proposal sets the actual pricing.' },
+    estimate: {
+      low: Math.round((guests * (mealsPP + (bar ? deluxe : 0)) + rental) / 100) * 100,
+      high: Math.round((guests * (mealsPP + (bar ? premium : 0)) + rental) / 100) * 100,
+      guests,
+      note: `Indicative estimate from Fitler Club's listed menu and bar prices${rental ? ' plus the room rental fee' : ''}${bar ? ' (deluxe to premium bar)' : ''}${unpriced.length ? `, excluding ${unpriced.join(' and ')}` : ''}. Tax and service charge are additional. Your proposal confirms pricing.`,
+    },
   };
 
-  const brief = {
-    event_type: type, guest_count: guests, date_window: a.date || 'Not stated', space_preference: space.name,
-    fnb_direction: `${menu.name}; ${bar.name}`,
-    dietary: diet.length ? `${diet.join(', ')}${a.dietary_detail ? ` (${a.dietary_detail})` : ''}` : 'None noted',
-    av_needs: avItems.map((v) => v.name).join(', ') || 'None', timeline: run.join(' | '),
-    parking: a.arrival || 'Unknown', addons_interest: options.slice(0, 3).map((o) => o.name).join(', '),
-    vendors: 'Suggestions shared; none committed', approvers: a.approvers || 'Not stated',
-    budget: a.budget || 'Not stated', client_notes: a.anything || '',
-    open_questions: list([!a.date ? 'Date options' : null, /not sure/i.test(fnb) ? 'Dining style' : null, 'Final dietary counts']).join('; '),
-  };
-
+  const timeline = run.map((r) => { const [time, ...rest] = r.split(' — '); return rest.length ? { time, item: rest.join(' — ') } : { time: '', item: r }; });
   const dietCounts = diet.map((d) => {
     const m = (a.dietary_detail || '').match(new RegExp(`(\\d+)\\s*${d.split(/[ -]/)[0]}`, 'i'));
     return { need: d, count: m ? Number(m[1]) : null };
   });
   const beo = {
-    event_name: event.title || 'Event', date: a.date || 'TBC', guest_count: guests, space: space.name,
-    setup: fullDay ? 'Classroom for sessions; banquet rounds of 10 for dinner' : format === 'seated dinner' ? 'Banquet rounds of 10' : format === 'meeting' ? 'Classroom, with dinner in rounds' : 'Cocktail reception with high-tops',
-    start_time: fullDay ? '8:30 AM' : evening ? '6:30 PM' : 'TBC',
-    timeline: run.map((r) => { const [time, ...rest] = r.split(' — '); return rest.length ? { time, item: rest.join(' — ') } : { time: '', item: r }; }),
-    menu: { style: menu.name, notes: 'Menu selection pending with culinary team' },
-    dietary: dietCounts, bar: bar.name, av: avItems.map((v) => v.name),
-    parking: driving ? 'Valet recommended' : 'Standard', notes: a.anything || '',
+    event_name: event.title || 'Event', date: a.date || 'TBC', guest_count: guests, space: space.name, ...(dinnerSpace && dinnerSpace.id !== space.id ? { dinner_space: dinnerSpace.name } : {}), setup,
+    start_time: timeline[0]?.time ? withMeridiem(timeline[0].time, evening) : 'TBC',
+    timeline,
+    menu: beoMenu(meals, timeline),
+    dietary: dietCounts, bar: bar ? `${bar.name}, ${bar.hours} hours` : 'No bar', av: avItems.map((v) => v.name),
+    parking, notes: a.anything ? yours(a.anything) : '',
+  };
+  const brief = {
+    event_type: 'corporate', guest_count: guests, date_window: a.date || 'Not stated', space: space.name, setup,
+    meals: beo.menu.items.map((m) => `${m.meal}: ${m.selection}`).join('; '), bar: beo.bar,
+    dietary: diet.length ? `${diet.join(', ')}${a.dietary_detail ? ` (${a.dietary_detail})` : ''}` : 'None noted',
+    av_needs: beo.av.join(', ') || 'None', timeline: run.join(' | '),
+    guest_arrival: a.arrival || 'Not stated', parking,
+    approvers: a.approvers || 'Not stated', budget: a.budget || 'Not stated', client_notes: a.anything || '',
+    open_questions: list([!a.date ? 'Date options' : null, meals.some((m) => m.price == null) ? 'Lunch menu' : null, 'Final dietary counts']).join('; '),
   };
   return { guide, brief, beo };
 }
 
-const DIET_WORDS = { vegan: 'Vegan', vegetarian: 'Vegetarian', gluten: 'Gluten-free', nut: 'Nut allergy', kosher: 'Kosher-style', halal: 'Halal', dairy: 'Dairy-free', shellfish: 'Shellfish allergy' };
+const DIET_WORDS = { vegan: 'Vegan', vegetarian: 'Vegetarian', gluten: 'Gluten-free', nut: 'Nut allergy', dairy: 'Dairy-free', shellfish: 'Shellfish allergy' };
 
 export function mockChangeCheck(beo = {}, text = '') {
   const mismatches = [];
@@ -287,10 +405,10 @@ export function mockChangeCheck(beo = {}, text = '') {
       severity: Math.abs(diff) / beo.guest_count > 0.1 ? 'high' : 'medium',
       note: `${diff > 0 ? '+' : ''}${diff} guests changes covers and staffing${diff > 0 ? ', and may change the layout' : ''}.` });
     const space = KB.spaces.find((s) => s.name === beo.space);
-    const max = space ? Math.max(space.seated, space.reception) : null;
-    if (max && g > max) mismatches.push({ field: 'Space capacity', current: `${beo.space} (max ${max})`, requested: `${g} guests`, departments: ['Coordinator'], severity: 'high', note: 'Exceeds the booked space. Coordinator to discuss options.' });
+    const max = space?.caps?.max;
+    if (max && g > max) mismatches.push({ field: 'Space capacity', current: `${beo.space} (max ${max})`, requested: `${g} guests`, departments: ['Coordinator'], severity: 'high', note: 'Exceeds the stated capacity. Coordinator to discuss options.' });
   }
-  const dietRe = /(\d+)\s*(?:of (?:them|us|the guests)\s*(?:are|is)?\s*|guests?\s*(?:are|who are)?\s*)?(vegan|vegetarian|gluten[- ]?free|nut|kosher|halal|dairy[- ]?free|shellfish)/gi;
+  const dietRe = /(\d+)\s*(?:of (?:them|us|the guests)\s*(?:are|is)?\s*|guests?\s*(?:are|who are)?\s*)?(vegan|vegetarian|gluten[- ]?free|nut|dairy[- ]?free|shellfish)/gi;
   let m;
   while ((m = dietRe.exec(text))) {
     const key = Object.keys(DIET_WORDS).find((k) => m[2].toLowerCase().startsWith(k));
@@ -312,15 +430,15 @@ export function mockChangeCheck(beo = {}, text = '') {
         departments: ['Kitchen', 'AV', 'Staffing'], severity: 'medium', note: 'Shifts service timing, AV call time and staff shifts.' });
     }
   }
-  const avWords = { mic: 'Wireless microphones', microphone: 'Wireless microphones', projector: 'Projector & screen', livestream: 'Livestream / hybrid', zoom: 'Livestream / hybrid', dj: 'DJ sound', podium: 'Podium' };
+  const avWords = { mic: 'Wireless microphones', microphone: 'Wireless microphones', projector: 'Projector & screen', screen: 'Projector & screen', livestream: 'Livestream / hybrid package', zoom: 'Livestream / hybrid package', podium: 'Podium with microphone' };
   const avAsked = [...new Set(Object.keys(avWords).filter((w) => new RegExp(`\\b${w}s?\\b`, 'i').test(text)).map((w) => avWords[w]))];
   for (const item of avAsked) {
     const onBeo = (beo.av || []).some((x) => x.toLowerCase().includes(item.split(/[ /]/)[0].toLowerCase()));
     if (!onBeo) mismatches.push({ field: 'AV', current: (beo.av || []).join(', ') || 'none', requested: `Add ${item}`, departments: ['AV'], severity: 'medium', note: 'Not on the current BEO.' });
   }
-  const setupWords = { rounds: 'Banquet rounds', 'long table': 'Long tables', theatre: 'Theatre seating', classroom: 'Classroom', cocktail: 'Cocktail reception' };
+  const setupWords = { rounds: 'Rounds', 'long table': 'One long table', theater: 'Theater style', theatre: 'Theater style', classroom: 'Classroom', reception: 'Reception with high-top tables' };
   for (const [w, label] of Object.entries(setupWords)) {
-    if (t.includes(w) && !String(beo.setup || '').toLowerCase().includes(w.split(' ')[0])) {
+    if (new RegExp(`\\b${w}\\b`, 'i').test(t) && /setup|set up|layout|seating|switch|instead/i.test(t) && !String(beo.setup || '').toLowerCase().includes(w.split(' ')[0])) {
       mismatches.push({ field: 'Room setup', current: beo.setup, requested: label, departments: ['Setup', 'Staffing'], severity: 'medium', note: 'Floor plan and setup crew instructions change.' });
       break;
     }
@@ -332,22 +450,21 @@ export function mockChangeCheck(beo = {}, text = '') {
     ? `${mismatches.length} difference${mismatches.length > 1 ? 's' : ''} between this message and the current BEO.`
     : 'No differences from the current BEO detected.';
   const suggested = mismatches.length
-    ? `Thank you for the update! I've noted the changes to ${joinList([...new Set(mismatches.map((x) => x.field.replace(/^Dietary: (.*)/, (_, n) => `${n.toLowerCase()} count`).replace(/^AV$/, 'AV needs').replace(/^(?!AV)(.)/, (c) => c.toLowerCase())))])}. I'll review it with our kitchen and operations team and send you a revised event order to confirm.`
+    ? `Thank you for the update! I've noted the changes to ${joinList([...new Set(mismatches.map((x) => x.field.replace(/^Dietary: (.*)/, (_, n) => `${n.toLowerCase()} count`).replace(/^AV$/, 'AV needs').replace(/^(?!AV)(.)/, (c) => c.toLowerCase())))])}. I'll review it with our kitchen and operations team and confirm the updated details with you.`
     : 'Thank you for the note! Everything you mentioned matches the current plan.';
   return { summary, mismatches, suggested_reply: suggested };
 }
 
 export function mockFaq(question = '') {
   const q = question.toLowerCase();
-  const pick = (id) => KB.faqs.find((f) => f.id === id);
+  const pick2 = (id) => KB.faqs.find((f) => f.id === id);
   let f = null;
-  if (/park|valet|garage|train|drive|driving/.test(q)) return { answer: KB.policies.parking, answered: true, source: 'Policies: parking' };
-  if (/price|cost|how much|budget|minimum|expensive/.test(q)) return { answer: `Pricing depends on your date, space and menu, so the concierge only shows indicative ranges. ${KB.policies.minimums} Your coordinator will send a proposal with actual pricing.`, answered: true, source: 'Policies: minimums' };
-  if (/layout|setup|set up|seat|table|capacity|fit/.test(q)) f = pick('layouts');
-  else if (/menu|diet|vegan|vegetarian|allerg|gluten|kosher|halal|food/.test(q)) f = pick('dietary');
-  else if (/access|load|when can|early|arrive/.test(q)) f = pick('access');
-  else if (/cancel|refund|deposit|guarantee|count due/.test(q)) f = pick('cancellation');
-  else if (/\bav\b|audio|mic|projector|screen|sound|livestream|zoom|presentation/.test(q)) f = pick('av');
+  if (/park|valet|garage|rideshare|uber|lyft|get there|getting there|entrance|address|drive|driving/.test(q)) f = pick2('access');
+  else if (/price|cost|how much|budget|minimum|expensive/.test(q)) return { answer: `Fitler Club's listed menu and bar prices appear in your guide, labelled per person. Each room has its own rental fee and, for some rooms, a minimum that includes food, beverage and rental. Your proposal confirms pricing.`, answered: true, source: 'Private events deck' };
+  else if (/layout|setup|set up|seat|table|capacity|fit|room|space/.test(q)) f = pick2('layouts');
+  else if (/menu|diet|vegan|vegetarian|allerg|gluten|food/.test(q)) f = pick2('dietary');
+  else if (/cancel|refund|deposit|guarantee|count due/.test(q)) f = pick2('cancellation');
+  else if (/\bav\b|audio|mic|projector|screen|sound|livestream|zoom|presentation/.test(q)) f = pick2('av');
   if (f) return { answer: f.a, answered: true, source: `FAQ: ${f.q}` };
   return { answer: "That's a great question for your coordinator. I've passed it along so they can answer you personally.", answered: false };
 }

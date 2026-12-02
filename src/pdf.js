@@ -54,14 +54,14 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
       // when it does not pass through any line of text in either column.
       const top = el.getBoundingClientRect().top;
       const rect = (n) => { const r = n.getBoundingClientRect(); return [r.top - top, r.bottom - top]; };
-      const atoms = [...el.querySelectorAll('h1, h3, p, li, .check, .opt, .estimate, .eyebrow, .gsec > .muted, .gsec .spread, .small, .pdf-head')].map(rect);
+      const atoms = [...el.querySelectorAll('h1, h3, p, li, .check, .opt, .spec, .facts, .eyebrow, .tagline, .gsec > .muted, .gsec .spread, .small, .pdf-head, .guide-photo-row')].map(rect);
       // Keep each section heading with the first thing under it (no orphaned headings).
       for (const h of el.querySelectorAll('.gsec h3, .gsec .spread')) {
         const next = h.closest('.spread')?.nextElementSibling || h.nextElementSibling;
         const first = next?.firstElementChild?.matches('li, .check, .opt') ? next.firstElementChild : next;
         if (first) { const [a] = rect(h); const [, b] = rect(first); atoms.push([a - 30, Math.min(b, a + 160)]); }
       }
-      const blocks = [...el.querySelectorAll('.guide-hero, .gsec')].map(rect);
+      const blocks = [...el.querySelectorAll('.guide-photo-row, .guide-head, .guide-specs, .guide-intro, .gsec')].map(rect);
       const candidates = [...new Set([...atoms, ...blocks].flatMap(([a, b]) => [a - 8, b + 2]).map(Math.round))];
       breaks = candidates
         .filter((y) => y > 0 && !atoms.some(([a, b]) => y > a + 1 && y < b - 1))
@@ -105,7 +105,7 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.5);
     pdf.setTextColor(120);
-    pdf.text('Indicative information only. Your coordinator confirms dates, pricing and vendors in your proposal and contract.', margin, pageH - 14);
+    pdf.text('Indicative information only. Your coordinator confirms dates and pricing in your proposal and contract.', margin, pageH - 14);
     pdf.text(`Fitler Club · ${i + 1} / ${pages}`, pageW - margin, pageH - 14, { align: 'right' });
   }
   pdf.setProperties({ title: `Fitler Club · ${title}`, author: 'Fitler Club Events', subject: 'Event planning guide' });

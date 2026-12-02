@@ -1,123 +1,187 @@
-// Fitler Club knowledge base — SAMPLE DATA for the prototype.
-// Venue facts (address, 10,000 sq ft, event types) come from fitlerclub.com.
-// Space names, capacities, menus, prices, vendors and policies are PLACEHOLDERS
-// to be replaced with Fitler Club actuals during the assessment.
+// Fitler Club knowledge base, from the files Fitler Club shared (December 2026):
+//   Private Events deck, Event Complex floor plan with measurements, Event Selections,
+//   Continental Breakfast, Plated Dinner, Fall & Winter and Spring & Summer Dinner Buffets,
+//   Bar Pricing, and Know Before You Go (Event Complex).
+// Anything Fitler has not provided yet (lunch menu, AV list, deposit, cancellation and
+// guarantee terms, load-in times) is NOT invented: the app says the coordinator confirms it.
+// Corporate events only for now.
+
+const MON_THU = [1, 2, 3, 4];
+const SUN_WED = [0, 1, 2, 3];
+const THU_SAT = [4, 5, 6];
+const ALL = [0, 1, 2, 3, 4, 5, 6];
 
 export const KB = {
   venue: {
     name: 'Fitler Club',
-    address: '24 S. 24th St., Philadelphia, PA 19103',
-    totalEventSqft: 10000,
-    hotelKeys: 14,
-    note: 'Sample knowledge base. Space names, capacities, menus, prices, vendors and policies are placeholders.',
+    address: '24 S 24th Street, Philadelphia, PA 19103',
+    email: 'events@fitlerclub.com',
+    phone: '215-575-9092',
+    eventComplexSqft: 10000,
+    hotelRooms: 14,
+    scope: 'Corporate events',
   },
+
+  // Rooms, from the Private Events deck (specification boxes) and the Event Complex floor plan.
+  // caps: numeric capacities exactly as stated in the deck, used to suggest rooms.
   spaces: [
-    { id: 'hall', name: 'Main Event Hall', seated: 220, reception: 500, theatre: 300, sqft: 5200,
-      bestFor: ['galas', 'conferences', 'large receptions', 'weddings'],
-      features: ['LED wall & projection', 'stage riser', 'dance floor'],
-      layouts: ['Banquet rounds', 'Theatre', 'Classroom', 'Cocktail reception', 'Gala with stage'], fnbMin: [15000, 30000] },
-    { id: 'gallery', name: 'Pre-function Gallery', seated: 60, reception: 150, sqft: 1400,
-      bestFor: ['cocktail receptions', 'registration', 'welcome parties'],
-      features: ['street-facing windows', 'bar station'],
-      layouts: ['Cocktail reception', 'Long tables', 'Registration & coffee'], fnbMin: [4000, 8000] },
-    { id: 'pdr', name: 'Private Dining Room', seated: 40, reception: 60, sqft: 900,
-      bestFor: ['executive dinners', 'birthdays', 'rehearsal dinners'],
-      features: ["chef's table option", 'display screen'],
-      layouts: ['One long table', 'Rounds of 8–10', 'Standing reception'], fnbMin: [3500, 6000] },
-    { id: 'screening', name: 'Screening Room', seated: 0, reception: 0, theatre: 45, sqft: 1100,
-      bestFor: ['film screenings', 'presentations', 'product launches'],
-      features: ['cinema projection', 'surround sound', 'lounge seating'],
-      layouts: ['Cinema seating'], fnbMin: [2500, 4000] },
-    { id: 'boardroom', name: 'Boardroom', seated: 18, reception: 0, sqft: 600,
-      bestFor: ['board meetings', 'offsites', 'breakouts'],
-      features: ['85" display', 'video conferencing', 'whiteboard wall'],
-      layouts: ['Boardroom'], fnbMin: [1200, 2500] },
-    { id: 'lounge', name: 'Lounge & Bar (semi-private)', seated: 50, reception: 120, sqft: 1600,
-      bestFor: ['happy hours', 'networking', 'after-parties', 'birthdays'],
-      features: ['full bar', 'fireplace', 'curated playlist'],
-      layouts: ['Lounge seating', 'Cocktail reception'], fnbMin: [5000, 9000] },
+    { id: 'ballroom', name: 'The Ballroom', level: 'Event Complex', sqft: 4200, dims: "52' 5\" × 85' 2\"",
+      tagline: 'A modern, urban space that speaks to your sense of style; a blank canvas to create the perfect setting.',
+      capacity: ['300 seated reception', '225–275 rounds with dance floor', '300 theater style'],
+      caps: { reception: 300, seated: 275, theatre: 300, max: 300 },
+      functions: ['Receptions', 'Seated dinner', 'Conference meetings'],
+      rental: '$2,500',
+      minimums: [{ label: 'Monday–Thursday', days: MON_THU, amount: 20000 }, { label: 'Friday & Sunday', days: [5, 0], amount: 35000 }, { label: 'Saturday', days: [6], amount: 50000 }],
+      photos: ['/spaces/ballroom-1.jpg', '/spaces/ballroom-2.jpg'] },
+    { id: 'garden', name: 'The Garden', level: 'Event Complex', sqft: 1800, dims: "104' 4\" × 20' 4\"",
+      tagline: 'A gathering space before the big event inside, or the spot for a more intimate outdoor event.',
+      capacity: ['100 seated dinner'],
+      caps: { seated: 100, max: 100 },
+      functions: ['Receptions', 'Cocktail hour', 'Seated dinner'],
+      rental: '$2,000',
+      minimums: [{ label: 'Sunday–Wednesday', days: SUN_WED, amount: 4000 }, { label: 'Thursday–Saturday', days: THU_SAT, amount: 10000 }],
+      photos: ['/spaces/garden-2.jpg', '/spaces/garden-1.jpg'], outdoor: true },
+    { id: 'trophy', name: 'The Trophy Room', level: 'Event Complex', sqft: 2475, dims: null, sqftNote: 'including the Mezzanine',
+      tagline: 'The most unique event space in Philadelphia, with bowling lanes and a mezzanine.',
+      capacity: ['150 reception'],
+      caps: { reception: 150, max: 150 },
+      functions: ['Cocktail hours', 'Receptions', 'After parties'],
+      rental: '$1,000 per hour',
+      minimums: [{ label: 'Sunday–Wednesday', days: SUN_WED, amount: 4000 }, { label: 'Thursday–Saturday', days: THU_SAT, amount: 10000 }],
+      photos: ['/spaces/trophy-1.jpg', '/spaces/trophy-2.jpg'] },
+    { id: 'founders', name: 'The Founders Room', level: 'Level 2', sqft: 450,
+      capacity: ['15'], caps: { seated: 15, max: 15 },
+      functions: ['Breakfast', 'Brunch', 'Lunch', 'Dinner', 'Meetings'],
+      rental: 'AM $1,000 · PM $1,500', minimums: [],
+      photos: ['/spaces/founders-1.jpg', '/spaces/founders-2.jpg'] },
+    { id: 'chefs', name: "The Chef's Table", level: 'Level 2', sqft: 575,
+      capacity: ['32'], caps: { seated: 32, max: 32 },
+      functions: ['Breakfast', 'Brunch', 'Lunch', 'Dinner', 'Receptions', 'Meetings'],
+      rental: 'AM $1,500 · PM $2,000', minimums: [],
+      photos: ['/spaces/chefs-1.jpg', '/spaces/chefs-2.jpg'] },
+    { id: 'gallery', name: 'The Gallery', level: 'Level 2', sqft: 2300,
+      capacity: ['100'], caps: { reception: 100, max: 100 },
+      functions: ['Receptions'],
+      rental: '$2,000', minimums: [{ label: 'Any day', days: ALL, amount: 8000 }],
+      note: 'Events Monday–Friday must begin at 6:30pm or later.',
+      photos: ['/spaces/gallery-1.jpg', '/spaces/gallery-2.jpg'] },
+    { id: 'terrace', name: 'The Terrace & Balcony', level: 'Level 2', sqft: 1590,
+      capacity: ['75 standing', '60 seated'], caps: { reception: 75, seated: 60, max: 75 },
+      functions: ['Breakfast', 'Brunch', 'Lunch', 'Dinner', 'Receptions'],
+      rental: '$2,000', minimums: [{ label: 'Any day', days: ALL, amount: 7000 }],
+      photos: ['/spaces/terrace-1.jpg'] },
+    { id: 'screening', name: 'The Screening Room', level: 'Level 2', sqft: 575,
+      capacity: ['32'], caps: { theatre: 32, max: 32 },
+      functions: ['Meetings', 'Parties'],
+      rental: '$1,000', minimums: [],
+      photos: ['/spaces/screening-1.jpg', '/spaces/screening-2.jpg'] },
+    { id: 'backbar', name: 'The Back Bar', level: 'Level 2', sqft: 450,
+      capacity: ['42 seated', '60 standing'], caps: { seated: 42, reception: 60, max: 60 },
+      functions: ['Breakfast', 'Brunch', 'Lunch', 'Happy hours', 'Meetings'],
+      rental: 'AM $1,500 · PM $2,000', minimums: [{ label: 'Any day', days: ALL, amount: 5000 }],
+      photos: ['/spaces/backbar-1.jpg', '/spaces/backbar-2.jpg'] },
   ],
+  // Other areas named on the Event Complex floor plan (no specifications provided).
+  floorPlanAreas: [{ name: 'Foyer', dims: "52' 8\" × 40' 5\"" }, { name: 'Vestibule' }, { name: 'Boardroom' }, { name: 'Trophy Room Mezzanine' }],
+  minimumNote: 'Minimums include food, beverage and rental.',
+
+  // Menus, with prices exactly as listed by Fitler Club.
   menus: [
-    { id: 'breakfast', name: 'Continental or hot breakfast', pp: [28, 45] },
-    { id: 'lunch', name: 'Working lunch / buffet', pp: [38, 58] },
-    { id: 'brunch', name: 'Brunch', pp: [42, 65] },
-    { id: 'reception', name: 'Passed bites & reception stations', pp: [55, 95] },
-    { id: 'family', name: 'Family-style dinner', pp: [75, 120] },
-    { id: 'plated', name: 'Plated three-course dinner', pp: [85, 140] },
+    { id: 'continental', meal: 'Breakfast', name: 'Continental Breakfast', price: 25, unit: 'per person',
+      includes: ['Fresh baked pastries, whipped butter, preserves', 'Orange, cranberry & grapefruit juices', 'Drip coffee & fine tea selections', 'Fresh fruit & seasonal berries', 'Philly bagels with cream cheese', 'Yogurt parfait'] },
+    { id: 'passed1', meal: 'Reception', name: "Passed hors d'oeuvres, one hour (select six)", price: 40, unit: 'per person' },
+    { id: 'passed2', meal: 'Reception', name: "Passed hors d'oeuvres, two hours (select eight)", price: 55, unit: 'per person' },
+    { id: 'plated', meal: 'Dinner', name: 'Plated three-course dinner', price: 110, unit: 'per person',
+      note: 'Select one appetizer, two entrées and one dessert. Entrée counts are required for events of 75 people or more. Vegetarian, vegan and gluten-free options available on request.' },
+    { id: 'buffet_fw', meal: 'Dinner', name: 'Fall & Winter Dinner Buffet', price: 97, unit: 'per person', note: 'Minimum 20 guests. Seasonal dishes subject to change.', season: 'fall-winter' },
+    { id: 'buffet_ss', meal: 'Dinner', name: 'Spring & Summer Dinner Buffet', price: 95, unit: 'per person', note: 'Minimum 20 guests.', season: 'spring-summer' },
   ],
-  bar: [
-    { id: 'beer_wine', name: 'Beer & wine (3 hrs)', pp: [32, 45] },
-    { id: 'premium', name: 'Premium open bar (3 hrs)', pp: [48, 70] },
-    { id: 'consumption', name: 'Bar on consumption', pp: null, note: 'billed on actual usage' },
-    { id: 'zero', name: 'Zero-proof cocktail menu', pp: [14, 20] },
-  ],
-  dietary: ['Vegetarian', 'Vegan', 'Gluten-free', 'Dairy-free', 'Nut allergy', 'Shellfish allergy', 'Kosher-style', 'Halal (on request)'],
-  dietaryNote: 'Our culinary team accommodates most dietary needs; final counts by need are due with the guest count guarantee.',
-  av: [
-    { id: 'screen', name: 'Projector & screen or LED wall', range: [350, 900] },
-    { id: 'mics', name: 'Wireless microphones (pair)', range: [150, 300] },
-    { id: 'podium', name: 'Podium with microphone', range: [100, 200] },
-    { id: 'stream', name: 'Livestream / hybrid package', range: [1500, 3500] },
-    { id: 'dj', name: 'DJ booth & sound package', range: [400, 900] },
-    { id: 'uplight', name: 'Uplighting (per space)', range: [300, 800] },
-    { id: 'tech', name: 'On-site AV technician (per hour)', range: [75, 110] },
-  ],
-  addons: [
-    { id: 'welcome', name: 'Welcome cocktail on arrival', category: 'Food & drink', range: [12, 18], unit: 'per guest', for: ['corporate', 'social'] },
-    { id: 'latenight', name: 'Late-night bites', category: 'Food & drink', range: [14, 22], unit: 'per guest', for: ['social'] },
-    { id: 'wine', name: 'Sommelier wine pairing', category: 'Food & drink', range: [35, 60], unit: 'per guest', for: ['corporate', 'social'] },
-    { id: 'dessert', name: 'Dessert & coffee station', category: 'Food & drink', range: [12, 20], unit: 'per guest', for: ['corporate', 'social'] },
-    { id: 'signage', name: 'Branded signage & welcome screen', category: 'Experience', range: [250, 800], unit: 'per event', for: ['corporate'] },
-    { id: 'photobooth', name: 'Photo booth / content moment', category: 'Experience', range: [600, 1400], unit: 'per event', for: ['social', 'corporate'] },
-    { id: 'florals', name: 'Floral centerpieces', category: 'Décor', range: [65, 150], unit: 'per table', for: ['social', 'corporate'] },
-    { id: 'screening', name: 'Private screening in the Screening Room', category: 'Experience', range: [800, 1800], unit: 'per event', for: ['corporate', 'social'] },
-    { id: 'rooms', name: 'Hotel room block (14-key boutique hotel)', category: 'Hospitality', range: [300, 420], unit: 'per room / night', for: ['corporate', 'social'] },
-    { id: 'cowork', name: 'Coworking day passes for attendees', category: 'Hospitality', range: [35, 60], unit: 'per person', for: ['corporate'] },
-    { id: 'valet', name: 'Valet parking', category: 'Arrival', range: [18, 30], unit: 'per car', for: ['corporate', 'social'] },
-    { id: 'gifts', name: 'Curated guest gifts', category: 'Experience', range: [25, 75], unit: 'per guest', for: ['corporate', 'social'] },
-  ],
-  // Sample course choices for plated dinners (placeholders until Fitler's real menus are loaded).
+  lunchNote: 'Lunch menu to be shared by your coordinator.',
+  stations: {
+    note: 'Market stations are priced for two hours of continuous service.',
+    items: [
+      { name: 'Meze', price: 22 }, { name: 'Italian Market', price: 20 }, { name: 'Cheese & Charcuterie', price: 24 },
+      { name: 'Build Your Own Grain Bowls', price: 25 }, { name: 'On Toast (select three)', price: 22 }, { name: 'Garden Vegetables', price: 20 },
+      { name: 'Kebabs (select three)', price: 25 }, { name: 'Flatbread Pizzas (select three)', price: 20 }, { name: 'Little Sandwiches (select three)', price: 25 },
+      { name: 'Taqueria (select two)', price: 25 }, { name: 'Pasta Cotta (select two)', price: 20 }, { name: 'Les Brasserie', price: 35 },
+      { name: 'Steakhouse (select two)', price: 65 }, { name: 'Raw Bar', price: 45 }, { name: 'Sushi', price: 45 },
+    ],
+  },
+  // Plated dinner course choices (Plated Dinner menu).
   courses: {
-    Starter: ['Seasonal greens salad', 'Roasted tomato soup', 'Burrata with heirloom tomatoes'],
-    Main: ['Herb-roasted chicken', 'Pan-seared salmon', 'Braised short rib', 'Wild mushroom risotto (vegetarian)'],
-    Dessert: ['Dark chocolate torte', 'Seasonal fruit tart', 'Artisan cheese course'],
+    Appetizer: ['Roasted Beets', 'Baby Romaine Salad', 'Fitler Chopped Salad', 'Wedge Salad', 'Chef Salad'],
+    'Entrée': ['Braised Beef Short Rib', 'Roasted Filet Mignon', 'Grilled Flat Iron', 'Roasted Chicken Breast', 'Seared Wild Caught Red Drum Bass', 'Roasted Branzino', 'Alaskan Halibut', 'Miso & Lime Marinated Tofu', 'Seasonal Ravioli'],
+    'Second entrée': ['Braised Beef Short Rib', 'Roasted Filet Mignon', 'Grilled Flat Iron', 'Roasted Chicken Breast', 'Seared Wild Caught Red Drum Bass', 'Roasted Branzino', 'Alaskan Halibut', 'Miso & Lime Marinated Tofu', 'Seasonal Ravioli'],
+    Dessert: ['Classic Cheesecake', 'Gâteau aux Amandes', "S'mores Tart", 'Toasted Meringue Opera Cake'],
   },
-  vendors: [
-    { category: 'Florals', names: ['Willow & Stem Florals', 'Fern Street Studio'] },
-    { category: 'Photography', names: ['Market Street Photo Co.', 'Northlight Portraits'] },
-    { category: 'Music & entertainment', names: ['Northside Sound (DJ)', 'Copper Strings Quartet'] },
-    { category: 'Rentals & décor', names: ['Linen & Light Rentals'] },
-    { category: 'Cakes & sweets', names: ['Sugar Lane Cakes'] },
-    { category: 'AV production (large shows)', names: ['Stagecraft Live'] },
+  courseOrder: ['Appetizer', 'Entrée', 'Second entrée', 'Dessert'],
+  bar: [
+    { id: 'deluxe', name: 'Deluxe hosted bar', firstHour: 20, addlHour: 10 },
+    { id: 'premium', name: 'Premium hosted bar', firstHour: 30, addlHour: 15 },
   ],
-  policies: {
-    cancellation: 'Sample policy: deposits are non-refundable. Cancellations within 90 days of the event owe 50% of the estimated F&B minimum; within 30 days, 100%. Your contract sets the final terms.',
-    deposit: 'A deposit is collected at contract signing to secure the date (sample: 50% of the F&B minimum).',
-    guarantee: 'The final guest count and dietary counts are due 7 business days before the event (sample).',
-    access: 'Vendor load-in typically begins 2 hours before guest arrival. Guests have access to the booked spaces; members keep access to club amenities as usual (sample).',
-    parking: 'Paid garages within two blocks; valet can be arranged; 30th Street Station is about a 10-minute walk (sample).',
-    minimums: 'Each space carries a food & beverage minimum that varies by day and season; members receive more flexibility.',
+  barNote: 'Tax & service charge additional.',
+  dietary: ['Vegetarian', 'Vegan', 'Gluten-free', 'Dairy-free', 'Nut allergy', 'Shellfish allergy'],
+  dietaryNote: 'Fitler Club menus mark gluten-free, dairy-free and vegetarian dishes, and vegetarian, vegan and gluten-free options are available on request.',
+
+  // Fitler Club has not shared an AV list yet: names only, no prices.
+  av: [
+    { id: 'screen', name: 'Projector & screen' },
+    { id: 'mics', name: 'Wireless microphones' },
+    { id: 'podium', name: 'Podium with microphone' },
+    { id: 'stream', name: 'Livestream / hybrid package' },
+    { id: 'tech', name: 'On-site AV technician' },
+  ],
+  avNote: 'AV options are confirmed by your coordinator for your space and program.',
+
+  // Optional extras offered in the guide, all from Fitler Club's own documents.
+  addons: [
+    { id: 'passed1', name: "Passed hors d'oeuvres, one hour (select six)", category: 'Food & drink', price: 40, unit: 'per person' },
+    { id: 'cheese', name: 'Cheese & Charcuterie station', category: 'Food & drink', price: 24, unit: 'per person', note: 'Two hours of continuous service' },
+    { id: 'rawbar', name: 'Raw Bar station', category: 'Food & drink', price: 45, unit: 'per person', note: 'Two hours of continuous service' },
+    { id: 'premium', name: 'Premium hosted bar (instead of deluxe)', category: 'Bar', price: 30, unit: 'per person, first hour', note: '+$15 per person each additional hour; tax & service charge additional' },
+    { id: 'screening', name: 'The Screening Room', category: 'Space', price: 1000, unit: 'rental fee', note: 'Seats 32; meetings and parties' },
+    { id: 'rooms', name: 'Hotel room block', category: 'Hospitality', price: null, unit: null, note: 'Discounts for blocks of 4 rooms or more' },
+  ],
+
+  arrival: {
+    summary: 'Use 24 S 24th Street to find the Club\'s main entrance. For rideshare, continue down Ludlow Street to the Garden entrance. If your party has valet parking, the drop-off point is on the corner at the bottom of the street.',
+    garages: ['Chestnut Apartments, 2400 Chestnut Street', 'Park America, 12 S 23rd Street', 'Schuylkill Banks Lot, 24th & Sansom Street'],
   },
+  hotel: { rooms: 14, mix: '2 Specialty Suites, 3 Loft Suites, 9 Fitler Bedrooms', note: 'Hotel guests are members for their stay. Discounts available for hotel blocks of 4 rooms or more.' },
+  membership: 'Preferred event pricing is available for members (membership@fitlerclub.com).',
+  confirmedByCoordinator: 'Deposit, cancellation and guest-count guarantee terms are set out in your proposal and contract.',
+
+  // Fitler Club's top five client questions (from the AI readiness assessment), answered from their files.
   faqs: [
     { id: 'layouts', q: 'What room layouts are possible?',
-      a: 'Each space supports several layouts. The Main Event Hall can be set for banquet rounds, theatre, classroom, a cocktail reception or a gala with a stage; the Private Dining Room works as one long table or rounds; the Pre-function Gallery is ideal for receptions and registration. Your coordinator will confirm the best layout for your guest count.' },
+      a: 'The Ballroom seats 300 for a seated reception, 225–275 at rounds with a dance floor, or 300 theater style. The Garden seats 100 for dinner, and the Trophy Room holds 150 for a reception. On Level 2, the Chef\'s Table seats 32, the Founders Room 15, the Back Bar 42 seated or 60 standing, and the Terrace & Balcony 60 seated or 75 standing. Your coordinator confirms the best layout for your group.' },
     { id: 'dietary', q: 'Can you handle menus and dietary restrictions?',
-      a: 'Yes. Our culinary team builds the menu with you and accommodates vegetarian, vegan, gluten-free, dairy-free, allergy-aware, kosher-style and (on request) halal needs. We ask for final counts by need along with your guest count guarantee.' },
-    { id: 'access', q: 'When can we access the space, and what do guests have access to?',
-      a: 'Vendor load-in usually starts about 2 hours before guest arrival. Your guests have access to the spaces you book; club members keep their usual access to club amenities. Exact access times are confirmed by your coordinator.' },
+      a: 'Yes. Our menus mark gluten-free, dairy-free and vegetarian dishes, and vegetarian, vegan and gluten-free options are available on request. For plated dinners of 75 guests or more, we ask for entrée counts.' },
+    { id: 'access', q: 'How do guests get here, and where can they park?',
+      a: 'Use 24 S 24th Street for the main entrance. Rideshare drivers should continue down Ludlow Street to the Garden entrance, and valet drop-off (if your event has it) is on the corner at the bottom of the street. Nearby parking: Chestnut Apartments (2400 Chestnut St), Park America (12 S 23rd St) and the Schuylkill Banks Lot (24th & Sansom).' },
     { id: 'cancellation', q: 'What is the cancellation policy and guest count guarantee?',
-      a: 'A deposit at signing secures your date. The final guest count is due about 7 business days before the event. Cancellation terms are tiered by how close to the event you cancel and are set out in your contract; your coordinator can walk you through them.' },
+      a: 'Deposit, cancellation and guest-count guarantee terms are set out in your proposal and contract, and your coordinator will walk you through them.' },
     { id: 'av', q: 'What AV is available?',
-      a: 'In-house AV covers projection or LED wall, wireless microphones, a podium, livestream/hybrid packages, DJ sound and uplighting, with an on-site technician available. Larger productions can bring in our preferred production partner.' },
+      a: 'AV is arranged with your coordinator for your space and program. Let us know what you need, such as a screen, microphones or a livestream, and your coordinator will confirm the options.' },
   ],
   never: [
     'Never confirm that a date or space is available.',
-    'Never quote a firm price — only indicative ranges, labelled as such.',
-    'Never commit a specific vendor — vendors are suggestions only.',
+    'Never quote a firm total price. Only show Fitler Club\'s listed prices, labelled, and indicative estimates, labelled as such.',
+    'Never mention or suggest outside vendors.',
     'Never promise a discount, waiver or complimentary item.',
     'Never agree to anything outside standard policy.',
   ],
 };
 
 export const money = (n) => '$' + Math.round(n).toLocaleString('en-US');
-export const range = (r) => (r ? `${money(r[0])}–${money(r[1])}` : 'on consumption');
+export const range = (r) => (r ? `${money(r[0])}–${money(r[1])}` : 'priced in your proposal');
+// Price label used everywhere a price appears.
+export const priceText = (price, unit) => (price == null ? 'Priced in your proposal' : `${money(price)}${unit ? ` ${unit}` : ''}`);
+export const spaceById = (id) => KB.spaces.find((s) => s.id === id);
+export const sortCourses = (names) => [...names].sort((a, b) => (KB.courseOrder.indexOf(a) + 1 || 9) - (KB.courseOrder.indexOf(b) + 1 || 9));
+// Food & beverage minimum for a room on a given weekday (0 = Sunday). null if none.
+export const minimumFor = (space, weekday) => {
+  if (!space?.minimums?.length) return null;
+  if (weekday == null) return space.minimums;
+  return space.minimums.find((m) => m.days.includes(weekday)) || null;
+};

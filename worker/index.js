@@ -15,7 +15,18 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 const uuid = () => crypto.randomUUID();
 const token = () => crypto.randomUUID().replace(/-/g, '').slice(0, 20);
-const typeLabel = { corporate: 'Corporate event', social: 'Social event', wedding: 'Wedding', mitzvah: 'Mitzvah' };
+const typeLabel = { corporate: 'Corporate event', other: 'Event' };
+// Clients get access to the concierge only once their event is booked.
+const BOOKED = ['concierge_sent', 'intake_complete', 'in_review', 'guide_shared'];
+const FREEMAIL = /^(gmail|googlemail|yahoo|hotmail|outlook|live|icloud|me|aol|proton|protonmail|msn|gmx|mail|yandex)\./i;
+// The guide PDF can only go to the booking contact, or colleagues at the same company domain.
+function allowedRecipient(e, addr) {
+  const own = String(e.contact?.email || '').toLowerCase();
+  if (!own) return false;
+  if (addr === own) return true;
+  const domain = own.split('@')[1] || '';
+  return !!domain && !FREEMAIL.test(domain) && addr.endsWith(`@${domain}`);
+}
 
 async function faqProbe(env) {
   const r = await answerFaq(env, 'What AV is available?', { title: 'Health check', event_type: 'corporate' });
@@ -37,7 +48,8 @@ function clientView(e, requests) {
     // Confirmed event details (from the coordinator's BEO draft). Pending changes never appear here until confirmed.
     details: e.status === 'guide_shared' && e.beo ? {
       date: e.beo.date, guests: e.beo.guest_count, space: e.beo.space,
-      menu_style: e.beo.menu?.style || '', courses: e.beo.menu?.courses || null, av: e.beo.av || [],
+      menu_style: e.beo.menu?.items?.length ? e.beo.menu.items.map((i) => `${i.meal}: ${i.selection}`).join(' · ') : (e.beo.menu?.style || ''),
+      courses: e.beo.menu?.courses || null, av: e.beo.av || [],
     } : null,
     change_options: { courses: KB.courses, av: KB.av.map((a) => a.name) },
     requests: requests.filter((r) => r.source === 'client_portal').map((r) => ({
@@ -141,7 +153,14 @@ async function handle(req, env, url) {
     const e = await store.getEventByToken(parts[2]);
     if (!e) return json({ error: 'Not found' }, 404);
     const action = parts[3];
-    if (!action && method === 'GET') return json({ ...clientView(e, await store.listRequests(e.id)), email_enabled: mailConfig(env).enabled, contact_email: e.contact?.email || '' });
+    // Before booking the client link shows only that the planning space opens once the event is booked.
+    if (!BOOKED.includes(e.status)) {
+      if (!action && method === 'GET') return json({ locked: true, status: 'not_booked' });
+      return json({ error: 'Your planning space opens once your event is booked.' }, 403);
+    }
+    const own = String(e.contact?.email || '').toLowerCase();
+    const ownDomain = own.split('@')[1] || '';
+    if (!action && method === 'GET') return json({ ...clientView(e, await store.listRequests(e.id)), email_enabled: mailConfig(env).enabled, contact_email: own, colleague_domain: ownDomain && !FREEMAIL.test(ownDomain) ? ownDomain : null });
 
     if (action === 'intake' && method === 'POST') {
       if (e.status !== 'concierge_sent') return json({ error: 'Intake already submitted' }, 409);
@@ -210,6 +229,11 @@ async function handle(req, env, url) {
       const { valid, invalid } = parseRecipients(body.to);
       if (invalid.length) return json({ error: `Please check this address: ${invalid[0]}` }, 400);
       if (!valid.length) return json({ error: 'Add at least one email address' }, 400);
+      const blocked = valid.filter((x) => !allowedRecipient(e, x));
+      if (blocked.length) {
+        const dom = own.split('@')[1];
+        return json({ error: `For your privacy, the guide can only be sent to ${own}${dom && !FREEMAIL.test(dom) ? ` or colleagues at @${dom}` : ''}.` }, 403);
+      }
       if (valid.length > 3) return json({ error: 'You can send to up to 3 people at a time' }, 400);
       const hourAgo = Date.now() - 3600e3;
       const recent = (await store.listActivity(e.id, 100)).filter((a) => a.action?.startsWith('Emailed the planning guide') && new Date(a.created_at).getTime() > hourAgo);
@@ -252,13 +276,17 @@ async function handle(req, env, url) {
     const inquiry = String(body.inquiry_text || '').trim();
     if (!inquiry) return json({ error: 'inquiry_text required' }, 400);
     const contact = body.contact || {};
+    // Avoid duplicate pipeline entries: the same inquiry from the same person opens the existing event.
+    const norm = (x) => String(x || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const dupe = (await store.listEvents()).find((x) => norm(x.inquiry_text) === norm(inquiry) && norm(x.contact?.email) === norm(contact.email));
+    if (dupe) return json({ id: dupe.id, duplicate: true });
     const t = await triage(env, inquiry, contact);
     let reply = t.result.reply_draft;
     if (checkText(reply).length) reply = mockTriage(inquiry, contact).reply_draft; // never let a risky draft through
-    const type = t.result.extracted?.event_type || 'social';
+    const type = t.result.extracted?.event_type === 'corporate' ? 'corporate' : 'other';
     const e = {
       id: uuid(), created_at: new Date().toISOString(), updated_at: new Date().toISOString(), status: 'inquiry', client_token: token(),
-      title: `${contact.company || contact.name || 'New client'} · ${typeLabel[type] || 'Event'}`, event_type: type === 'corporate' ? 'corporate' : type === 'social' ? 'social' : type,
+      title: `${contact.company || contact.name || 'New client'} · ${typeLabel[type] || 'Event'}`, event_type: type,
       contact, inquiry_text: inquiry, triage: t.result, reply_draft: reply, intake: null, guide: null, brief: null, beo: null,
     };
     await store.insertEvent(e);
@@ -293,9 +321,17 @@ async function handle(req, env, url) {
       await store.log({ event_id: e.id, actor: 'coordinator', action: 'Reply sent to client', detail: { override_note: body.override_note || null } });
       return json({ ok: true });
     }
-    if (action === 'send-concierge' && method === 'POST') {
-      await store.updateEvent(e.id, { status: 'concierge_sent', event_type: body.event_type || e.event_type });
-      await store.log({ event_id: e.id, actor: 'coordinator', action: 'Site visit completed; concierge link sent' });
+    if (action === 'send-proposal' && method === 'POST') {
+      if (e.status !== 'replied') return json({ error: 'Send the first reply before the proposal' }, 409);
+      await store.updateEvent(e.id, { status: 'proposal_sent' });
+      await store.log({ event_id: e.id, actor: 'coordinator', action: 'Proposal sent; client told about the planning concierge' });
+      return json({ ok: true });
+    }
+    if ((action === 'mark-booked' || action === 'send-concierge') && method === 'POST') {
+      if (e.status !== 'proposal_sent') return json({ error: 'Mark the proposal as sent first. Clients get access only once they book.' }, 409);
+      if (e.event_type !== 'corporate') return json({ error: 'The concierge covers corporate events for now.' }, 409);
+      await store.updateEvent(e.id, { status: 'concierge_sent' });
+      await store.log({ event_id: e.id, actor: 'coordinator', action: 'Booking confirmed; client access to the planning concierge opened' });
       return json({ ok: true, link: `/c/${e.client_token}` });
     }
     if (action === 'generate' && method === 'POST') {

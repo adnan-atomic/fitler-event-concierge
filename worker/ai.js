@@ -2,19 +2,21 @@
 // Every function falls back to the deterministic template (mock.js) if the model is
 // unavailable, so the demo never breaks in front of a client.
 import { KB } from '../shared/kb.js';
-import { mockTriage, mockGuide, mockChangeCheck, mockFaq } from './mock.js';
+import { mockTriage, mockGuide, mockChangeCheck, mockFaq, retimeMenu, withMeridiem } from './mock.js';
 
 const KB_JSON = JSON.stringify(KB);
 
-const BASE_RULES = `You work for Fitler Club, a private members club in Philadelphia with a boutique hotel and 10,000 sq ft of event space.
+const BASE_RULES = `You work for Fitler Club, a private members club at 24 S 24th Street, Philadelphia, with a 10,000 sq ft Event Complex, Level 2 event rooms and a 14-room hotel. You handle CORPORATE events only.
 Tone: warm, polished, personal luxury hospitality. Plain language, no hype, no emojis.
-Use ONLY facts from the knowledge base below. If something is not in it, say the coordinator will confirm.
+Use ONLY facts from the knowledge base below (it comes from Fitler Club's own documents). If something is not in it (for example a lunch menu, AV list, deposit or cancellation terms), say the coordinator will confirm. Never invent menus, prices, policies or room details.
 Hard rules (these come from Fitler Club and are non-negotiable):
 ${KB.never.map((r) => `- ${r}`).join('\n')}
-- Prices may only appear as ranges taken from the knowledge base and must be labelled "indicative".
-- Say "under consideration" or "your coordinator will confirm" for dates and spaces.
+- Any price must be one of Fitler Club's listed prices with its unit (for example "$110 per person") or an estimate explicitly labelled "indicative".
+- Never mention or suggest outside vendors (florists, photographers, DJs, production companies, etc.).
+- Speak to the client in the second person. Never paste the client's own wording unchanged: rewrite first-person phrases ("our COO", "my team", "we") as "your COO", "your team", "you".
+- Say "your coordinator will confirm" for dates.
 
-KNOWLEDGE BASE (sample data):
+KNOWLEDGE BASE (from Fitler Club's files):
 ${KB_JSON}`;
 
 const anthropicHeaders = (env) => ({
@@ -112,7 +114,7 @@ Pre-computed facts (trust these numbers): ${JSON.stringify({ extracted: base.ext
 
 Fields to return (spaces: at most 3, best first; use null for unknown values):
 {
- "extracted": {"event_type":"corporate|social|wedding|mitzvah","guests":0,"date":"","format":"","is_member":false,"planner":false,"budget":""},
+ "extracted": {"event_type":"corporate|other","guests":0,"date":"","format":"","is_member":false,"planner":false,"budget":""},
  "spaces": [{"space_id":"id from KB","name":"...","capacity":0,"reason":"one short sentence"}],
  "signals": [{"label":"...","value":"...","tone":"good|warn|bad|neutral"}],
  "fit": "Strong fit | Good fit, a few things to ask | Review before pursuing",
@@ -121,7 +123,8 @@ Fields to return (spaces: at most 3, best first; use null for unknown values):
 }`,
       maxTokens: 3000,
     });
-    return { ...base, ...out, extracted: { ...base.extracted, ...(out.extracted || {}) } };
+    const valid = (out.spaces || []).filter((x) => KB.spaces.some((s) => s.id === x.space_id));
+    return { ...base, ...out, spaces: valid.length ? valid : base.spaces, extracted: { ...base.extracted, ...(out.extracted || {}), event_type: base.extracted.event_type } };
   }, fallback);
 }
 
@@ -132,36 +135,40 @@ export async function generateGuide(env, event) {
     const base = fallback();
     const g = base.guide;
     const out = await claudeJSON(env, {
-      system: `${BASE_RULES}\n\nYou personalise a client planning guide after their site visit. A coordinator reviews it before the client sees it.`,
+      system: `${BASE_RULES}\n\nYou personalise a booked client's planning guide. A coordinator reviews it before the client sees it.`,
       prompt: `Event: ${event.title} (${event.event_type})
 Client: ${event.contact?.name}${event.contact?.company ? `, ${event.contact.company}` : ''}
 Original inquiry: """${event.inquiry_text || ''}"""
 Client's concierge answers: ${JSON.stringify(event.intake?.answers || {})}
 Suggested spaces: ${JSON.stringify(event.triage?.spaces || [])}
 
-Template draft (facts and ranges are correct; wording is generic):
+The plan (fixed facts: the same plan feeds the BEO, so do NOT change space, setup, menus, prices or parking):
+${JSON.stringify({ space: g.space, sections: g.sections.filter((x) => !['glance', 'run'].includes(x.id)).map(({ heading, items }) => ({ heading, items })) })}
+
+Template draft to personalise:
 intro: ${JSON.stringify(g.intro)}
-sections: ${JSON.stringify(g.sections.map(({ id, heading, body, items }) => ({ id, heading, body, items })))}
+glance: ${JSON.stringify(g.sections.find((x) => x.id === 'glance'))}
+run: ${JSON.stringify(g.sections.find((x) => x.id === 'run'))}
 decisions: ${JSON.stringify(g.decisions.map((d) => d.text))}
 next_steps: ${JSON.stringify(g.next_steps)}
 
-Rewrite it for this specific client:
-- Warm, specific intro (2-3 sentences) referencing their occasion and who signs off.
-- Keep the same section ids and order. Keep every price exactly as given and labelled "indicative".
-- Build the "run" section items from the client's own agenda where they gave one (format "HH:MM — item").
-- Reflect their answers exactly (e.g. arrival "A mix" means some guests drive, not most).
+Rewrite for this specific client:
+- Warm, specific intro (2-3 sentences). The client has booked; refer to their occasion and who signs off, in the second person.
+- glance_body: one sentence summarising the occasion in the second person (never paste their words).
+- run: build from the client's own agenda where they gave one (format "HH:MM — item"), keeping every meal service from the plan and the rooms named in the plan.
 - Decisions: 4-6 short items. Next steps: 3-4 items, owner "You" or "Fitler Club".
-- Also return beo_timeline matching the run of show.
+- beo_timeline: the same run of show as [{"time":"8:30","item":"..."}].
 
-Return ALL five keys (beo_timeline is required): {"intro":"...","sections":[{"id":"...","heading":"...","body":"...","items":["..."]}],"decisions":["..."],"next_steps":[{"owner":"You","text":"..."}],"beo_timeline":[{"time":"8:30","item":"..."}]}`,
+Return ALL keys: {"intro":"...","glance_body":"...","run":["HH:MM — item"],"decisions":["..."],"next_steps":[{"owner":"You","text":"..."}],"beo_timeline":[{"time":"8:30","item":"..."}]}`,
       maxTokens: 8000,
     });
     const o = out.guide && !out.sections ? out.guide : out; // tolerate a wrapped answer
     console.log('[ai:guide] keys', Object.keys(o || {}).join(','));
-    if (!Array.isArray(o.sections) || !o.sections.length) throw new Error('Guide rewrite missing sections');
+    if (!o.intro && !Array.isArray(o.run)) throw new Error('Guide rewrite missing fields');
     const sections = g.sections.map((sec) => {
-      const r = o.sections.find((x) => x.id === sec.id);
-      return r ? { ...sec, heading: r.heading || sec.heading, body: r.body ?? sec.body, items: Array.isArray(r.items) ? r.items : sec.items } : sec;
+      if (sec.id === 'glance' && o.glance_body) return { ...sec, body: String(o.glance_body) };
+      if (sec.id === 'run' && Array.isArray(o.run) && o.run.length >= 2) return { ...sec, items: o.run.map(String) };
+      return sec; // every other section comes from the shared plan, so it always matches the BEO
     });
     const guide = {
       ...g,
@@ -180,7 +187,8 @@ Return ALL five keys (beo_timeline is required): {"intro":"...","sections":[{"id
       if (parsed.length >= 2) beo.timeline = parsed.map((m) => ({ time: m[1].trim(), item: m[2].trim() }));
     }
     const first = beo.timeline?.[0]?.time;
-    if (first && /^\d/.test(first)) beo.start_time = /am|pm/i.test(first) ? first : `${first} ${Number(first.split(':')[0]) < 7 || Number(first.split(':')[0]) === 12 ? 'PM' : 'AM'}`;
+    if (first && /^\d/.test(first)) beo.start_time = withMeridiem(first, /evening/i.test(event.intake?.answers?.timing || ''));
+    beo.menu = retimeMenu(beo.menu, beo.timeline);
     const brief = { ...base.brief, timeline: beo.timeline.map((t) => `${t.time} ${t.item}`.trim()).join(' | ') };
     return { guide, brief, beo };
   }, fallback);
@@ -200,7 +208,7 @@ function normalizeMismatch(m) {
     const need = DIET_NEEDS.find((d) => text.includes(d.toLowerCase().split(/[ -]/)[0])) || 'Other dietary';
     field = `Dietary: ${need}`; requested = num || req;
   } else if (/menu|course|dessert|starter|appetizer|entr[ée]e|main dish/i.test(f)) {
-    const course = /dessert/i.test(text) ? 'Dessert' : /starter|appetizer|first course|salad|soup/i.test(text) ? 'Starter' : /main|entr[ée]e/i.test(text) ? 'Main' : '';
+    const course = /dessert/i.test(text) ? 'Dessert' : /starter|appetizer|first course|salad|soup/i.test(text) ? 'Appetizer' : /main|entr[ée]e/i.test(text) ? 'Entrée' : '';
     field = course ? `Menu: ${course}` : 'Menu';
   } else if (/time|start|schedule/i.test(f)) {
     const meal = (text.match(/dinner|lunch|breakfast|drinks|cocktail|reception/) || [])[0];

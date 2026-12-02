@@ -54,7 +54,7 @@ export async function sendGuideEmail(env, { to, senderName, eventTitle, note, pd
   const text = [
     `Here is the Fitler Club planning guide for ${eventTitle}${by}. It is attached as a PDF.`,
     note ? `\nMessage from ${senderName || 'the sender'}:\n${note}` : '',
-    '\nThe guide is indicative. Your Fitler Club coordinator confirms dates, pricing and vendors in your proposal and contract.',
+    '\nThe guide is indicative. Your Fitler Club coordinator confirms dates and pricing in your proposal and contract.',
     '\nFitler Club · Philadelphia',
   ].join('\n');
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#212327;font-family:'Century Gothic',Futura,Arial,sans-serif;color:#ffffff">
@@ -67,7 +67,7 @@ export async function sendGuideEmail(env, { to, senderName, eventTitle, note, pd
 <tr><td style="padding:28px 32px;font-size:15px;line-height:1.6;color:#ffffff">
 <p style="margin:0 0 14px">Here is the Fitler Club planning guide for <b>${esc(eventTitle)}</b>${esc(by)}. It is attached as a PDF.</p>
 ${note ? `<p style="margin:0 0 14px;padding:12px 16px;border-left:2px solid #ffffff;background:#1B1D20;font-family:Georgia,serif;font-style:italic;color:#CCD1D3">${esc(note).replace(/\n/g, '<br>')}</p>` : ''}
-<p style="margin:18px 0 0;font-size:12.5px;color:#A8A8A8">The guide is indicative. Your Fitler Club coordinator confirms dates, pricing and vendors in your proposal and contract.</p>
+<p style="margin:18px 0 0;font-size:12.5px;color:#A8A8A8">The guide is indicative. Your Fitler Club coordinator confirms dates and pricing in your proposal and contract.</p>
 </td></tr>
 <tr><td style="padding:16px 32px;border-top:1px solid #34373C;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#A8A8A8;text-align:center">Fitler Club · Philadelphia</td></tr>
 </table></td></tr></table></body></html>`;

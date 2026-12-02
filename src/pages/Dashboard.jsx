@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, navigate, timeAgo, STAGES, stageIndex } from '../api.js';
 import { SAMPLE_INQUIRIES } from '../../shared/samples.js';
 import { Actor, FitPill } from '../components/ui.jsx';
@@ -9,14 +9,17 @@ function NewInquiry({ onClose, flash }) {
   const [text, setText] = useState('');
   const [contact, setContact] = useState({ name: '', email: '', company: '', is_member: false });
   const [busy, setBusy] = useState(false);
+  const sending = useRef(false); // guards against double submits creating duplicate pipeline entries
   const useSample = (s) => { setText(s.text); setContact(s.contact); };
   const submit = async () => {
+    if (sending.current) return;
+    sending.current = true;
     setBusy(true);
     try {
       const r = await api('/events', { method: 'POST', body: { inquiry_text: text, contact } });
-      flash(r.ms < 1000 ? 'Triaged in under a second' : `Triaged in ${(r.ms / 1000).toFixed(1)}s`);
+      flash(r.duplicate ? 'This inquiry is already in the pipeline. Opening it.' : r.ms < 1000 ? 'Triaged in under a second' : `Triaged in ${(r.ms / 1000).toFixed(1)}s`);
       navigate(`/events/${r.id}`);
-    } catch (e) { flash(e.message); setBusy(false); }
+    } catch (e) { flash(e.message); setBusy(false); sending.current = false; }
   };
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -63,7 +66,7 @@ export default function Dashboard({ flash }) {
   const count = (fn) => ev.filter(fn).length;
   const kpis = [
     { n: count((e) => e.status === 'inquiry'), l: 'New inquiries awaiting a reply' },
-    { n: count((e) => ['replied', 'concierge_sent'].includes(e.status)), l: 'With the client' },
+    { n: count((e) => ['replied', 'proposal_sent'].includes(e.status)), l: 'Replies & proposals out' },
     { n: count((e) => ['in_review', 'intake_complete'].includes(e.status)), l: 'Guides to review' },
     { n: ev.reduce((s, e) => s + (e.open_requests || 0), 0), l: 'Open client questions & changes' },
   ];
@@ -73,13 +76,15 @@ export default function Dashboard({ flash }) {
       <section className="dash-hero">
         <div className="dash-copy">
           <div className="eyebrow">Coordinator console</div>
-          <h1>Events <em>pipeline</em></h1>
-          <p>AI drafts and flags. You review, approve and send. Each orb is an inquiry landing in the space the concierge suggests.</p>
+          <h1>Events pipeline</h1>
+          <div className="tagline" style={{ marginBottom: 14 }}>The Event Complex and Level 2, live.</div>
+          <p>AI drafts and flags; you review, approve and send. Each orb is an event landing in the room the concierge suggests.</p>
           <button className="btn brass" onClick={() => setModal(true)}>+ New inquiry</button>
           <div className="legend">
-            <span><i style={{ background: '#FFFFFF' }} />New inquiry</span>
-            <span><i style={{ background: '#8FB4CC' }} />With client</span>
-            <span><i style={{ background: '#7FD1A4' }} />Guide shared</span>
+            <span><i style={{ background: '#302927' }} />New inquiry</span>
+            <span><i style={{ background: '#B08A5B' }} />Proposal out</span>
+            <span><i style={{ background: '#5B6670' }} />Booked</span>
+            <span><i style={{ background: '#2F6B4F' }} />Guide shared</span>
           </div>
         </div>
         <div className="dash-art">
@@ -106,7 +111,7 @@ export default function Dashboard({ flash }) {
                   <div className="row" style={{ gap: 6, marginTop: 8 }}>
                     {e.fit && i === 0 && <FitPill fit={e.fit} />}
                     {e.open_requests > 0 && <span className="pill bad">{e.open_requests} open</span>}
-                    <span className="pill">{e.event_type}</span>
+                    {e.event_type !== 'corporate' && <span className="pill warn">Not corporate</span>}
                   </div>
                 </div>
               ))}

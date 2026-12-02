@@ -38,10 +38,12 @@ export const timeAgo = (iso) => {
   return `${Math.round(s / 86400)} d ago`;
 };
 
+// Clients only get access to the concierge once they book ("Booked" opens it).
 export const STAGES = [
   { id: 'inquiry', label: 'New inquiry' },
   { id: 'replied', label: 'Reply sent' },
-  { id: 'concierge_sent', label: 'Concierge sent' },
+  { id: 'proposal_sent', label: 'Proposal sent' },
+  { id: 'concierge_sent', label: 'Booked' },
   { id: 'in_review', label: 'Guide in review' },
   { id: 'guide_shared', label: 'Guide shared' },
 ];
