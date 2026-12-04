@@ -17,7 +17,7 @@ A working prototype built by **Atomic Computing** for the Fitler Club AI assessm
 ### Guardrails (from Fitler Club's own answers)
 Never confirm a date is available · never quote a firm price · never commit a vendor · never promise a discount · never agree to anything outside policy. Enforced in `shared/guardrails.js` live in the browser and again on the server before anything is sent or published. Every AI and human action is written to an activity log.
 
-**Live demo:** https://fitler-event-concierge.adnan-sajid.workers.dev (coordinator console behind a passcode; client links work without it)
+**Live demo:** https://fitler-event-concierge.adnan-sajid.workers.dev
 
 ## 7-minute demo script
 Before you start: click **Reset demo** twice (top right) to restore the starting data. Expect ~15s for triage and ~45s for the planning guide, because Claude writes them live.
@@ -37,7 +37,7 @@ Use **Reset demo** (top right) to restore the starting data before each run.
 - **API**: Cloudflare Worker (`worker/index.js`), routes under `/api/*`.
 - **Data**: Supabase Postgres via REST (`worker/store.js`, schema in `supabase/schema.sql`). Falls back to in-memory storage when Supabase isn't configured.
 - **AI**: Claude via the Anthropic Messages API (`worker/ai.js`), grounded in `shared/kb.js`. If no key is set or a call fails, a deterministic template engine (`worker/mock.js`) produces the same shapes, so the demo never breaks.
-- **Security**: service-role key and API key live only in Worker secrets; RLS on all tables with no public policies; client links are unguessable tokens; coordinator console behind `DEMO_PASSCODE`; no payment data anywhere.
+- **Security**: service-role key and API key live only in Worker secrets; RLS on all tables with no public policies; client links are unguessable tokens; no payment data anywhere.
 
 ## Run locally
 ```bash
@@ -51,9 +51,9 @@ npm run dev:worker               # builds the app and serves everything on http:
 2. **Cloudflare**: Workers & Pages → Create → Import a repository → this repo.
    - Build command: `npm run build` · Deploy command: `npx wrangler deploy`
 3. Worker **Settings → Variables and secrets** (as *Secret*):
-   `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `DEMO_PASSCODE`
+   `ANTHROPIC_API_KEY`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`
    (optional plain var `ANTHROPIC_MODEL` to change the model).
-4. Open the deployed URL, enter the passcode, click **Reset demo** once to seed Supabase.
+4. Open the deployed URL and click **Reset demo** once to seed Supabase.
 
 ## Path to production (Vibe-to-Production)
 Replace sample KB with Fitler's spaces, menus, pricing and policies → Tripleseat read integration (24 months of records available) → write-back of BEO drafts → HubSpot lead sync → SSO for staff → deploy into Fitler's AWS environment.

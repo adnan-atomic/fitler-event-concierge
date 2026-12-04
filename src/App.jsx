@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { api, getPass, setPass, navigate } from './api.js';
+import { api, navigate } from './api.js';
 import Dashboard from './pages/Dashboard.jsx';
 import EventWorkspace from './pages/EventWorkspace.jsx';
 import ClientPortal from './pages/ClientPortal.jsx';
@@ -26,30 +26,6 @@ function usePath() {
 
 export function Toast({ msg }) {
   return msg ? <div className="toast">{msg}</div> : null;
-}
-
-function Login({ onOk }) {
-  const [v, setV] = useState('');
-  const [err, setErr] = useState('');
-  const submit = async (e) => {
-    e.preventDefault();
-    setPass(v);
-    try { await api('/login', { method: 'POST', body: { passcode: v } }); onOk(); } catch { setErr('That passcode did not work.'); }
-  };
-  return (
-    <div className="login">
-      <form className="card" onSubmit={submit}>
-        <Mark word />
-        <h1>Private Events</h1>
-        <hr className="rule" />
-        <p className="muted" style={{ marginTop: 0, letterSpacing: '.2em', textTransform: 'uppercase', fontSize: 11, fontFamily: 'var(--label)' }}>Event Concierge · Coordinator console</p>
-        <input className="input" type="password" placeholder="Demo passcode" value={v} onChange={(e) => setV(e.target.value)} autoFocus />
-        {err && <p className="small" style={{ color: '#F3B8AE' }}>{err}</p>}
-        <button className="btn" style={{ marginTop: 14, width: '100%', justifyContent: 'center' }}>Enter</button>
-        <p className="small muted" style={{ marginTop: 16 }}>24 S 24th Street, Philadelphia, PA 19103</p>
-      </form>
-    </div>
-  );
 }
 
 function TopBar({ config, onReset }) {
@@ -85,27 +61,18 @@ function TopBar({ config, onReset }) {
 export default function App() {
   const path = usePath();
   const [config, setConfig] = useState(null);
-  const [authed, setAuthed] = useState(false);
-  const [checking, setChecking] = useState(true);
   const [toast, setToast] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
   const isClient = path.startsWith('/c/');
 
   useEffect(() => {
-    api('/config').then((c) => {
-      setConfig(c);
-      if (!c.needsPasscode) { setAuthed(true); setChecking(false); return; }
-      api('/login', { method: 'POST', body: { passcode: getPass() } })
-        .then(() => setAuthed(true)).catch(() => setAuthed(false)).finally(() => setChecking(false));
-    }).catch(() => setChecking(false));
+    api('/config').then(setConfig).catch(() => {});
   }, []);
 
   const flash = (m) => { setToast(m); setTimeout(() => setToast(''), 2600); };
 
   if (isClient) return <ClientPortal token={path.split('/')[2]} view={path.split('/')[3]} />;
-  if (checking) return <div className="page muted">Loading…</div>;
-  if (!authed) return <Login onOk={() => setAuthed(true)} />;
 
   const reset = async () => {
     await api('/reset', { method: 'POST' });

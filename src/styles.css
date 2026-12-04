@@ -209,16 +209,6 @@ dl.kv dd { margin: 0; }
 .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 12px 20px; font-family: var(--label); font-size: 12px; letter-spacing: .08em; z-index: 60; box-shadow: var(--shadow-lg); }
 .footer-note { text-align: center; font-family: var(--label); font-size: 9.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--slate); padding: 30px 16px 40px; border-top: 1px solid var(--line); margin-top: 20px; }
 
-/* ---------- Login: the deck cover ---------- */
-.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; background: var(--hero); color: #fff; }
-.login .card { width: min(440px, 100%); text-align: center; background: transparent; border: 0; padding: 30px 20px; color: #fff; }
-.login .fc-word { width: 240px; height: 55px; margin: 0 auto 22px; color: #fff; }
-.login h1 { color: #fff; font-size: 22px; letter-spacing: .42em; margin: 0 0 18px; }
-.login .muted { color: #CFC6C0; }
-.login .input { background: #fff; text-align: center; }
-.login .btn { background: #fff; color: var(--ink); border-color: #fff; }
-.login .btn:hover { background: transparent; color: #fff; }
-.login .rule { border-top-color: rgba(255, 255, 255, .7); margin: 0 auto 22px; width: 100%; }
 
 /* ---------- Dashboard hero ---------- */
 .dash-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 0; align-items: stretch; background: #fff; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); min-height: 340px; margin-bottom: 8px; }

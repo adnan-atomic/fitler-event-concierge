@@ -1,16 +1,7 @@
-const PASS_KEY = 'fc-demo-pass';
-
-export function getPass() {
-  try { return localStorage.getItem(PASS_KEY) || ''; } catch { return ''; }
-}
-export function setPass(v) {
-  try { localStorage.setItem(PASS_KEY, v); } catch { /* storage unavailable */ }
-}
-
 export async function api(path, { method = 'GET', body } = {}) {
   const res = await fetch(`/api${path}`, {
     method,
-    headers: { 'content-type': 'application/json', 'x-demo-pass': getPass() },
+    headers: { 'content-type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));

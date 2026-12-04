@@ -34,11 +34,6 @@ async function faqProbe(env) {
   return true;
 }
 
-function isCoordinator(req, env) {
-  if (!env.DEMO_PASSCODE) return true;
-  return req.headers.get('x-demo-pass') === env.DEMO_PASSCODE;
-}
-
 function clientView(e, requests) {
   return {
     title: e.title, event_type: e.event_type, status: e.status,
@@ -131,11 +126,10 @@ async function handle(req, env, url) {
   const parts = path.split('/').filter(Boolean); // ['api', ...]
 
   if (path === '/api/config') {
-    return json({ needsPasscode: !!env.DEMO_PASSCODE, store: store.kind, ai: env.ANTHROPIC_API_KEY ? 'claude' : 'template', model: env.ANTHROPIC_API_KEY ? (env.ANTHROPIC_MODEL || 'auto') : null, email: mailConfig(env).enabled });
+    return json({ store: store.kind, ai: env.ANTHROPIC_API_KEY ? 'claude' : 'template', model: env.ANTHROPIC_API_KEY ? (env.ANTHROPIC_MODEL || 'auto') : null, email: mailConfig(env).enabled });
   }
   if (path === '/api/health') {
-    // Coordinator-only diagnostics: checks Supabase and Claude connectivity without exposing secrets.
-    if (!isCoordinator(req, env)) return json({ error: 'Passcode required' }, 401);
+    // Diagnostics: storage, AI engine and email setup, without exposing secrets.
     const mc = mailConfig(env);
     const out = { store: store.kind, ai: env.ANTHROPIC_API_KEY ? 'claude' : 'template', email: mc.enabled ? { provider: 'mailgun', domain: mc.domain, region: mc.base.includes('.eu.') ? 'eu' : 'us', from: mc.from, bcc: !!mc.bcc, reply_to: !!mc.replyTo } : 'off' };
     try { out.events = (await store.listEvents()).length; out.store_ok = true; } catch (e) { out.store_ok = false; out.store_error = e.message.slice(0, 200); }
@@ -143,9 +137,6 @@ async function handle(req, env, url) {
       try { out.model = await resolveModel(env); out.ai_ok = !!(await faqProbe(env)); } catch (e) { out.ai_ok = false; out.ai_error = e.message.slice(0, 200); }
     }
     return json(out);
-  }
-  if (path === '/api/login') {
-    return json({ ok: !env.DEMO_PASSCODE || body.passcode === env.DEMO_PASSCODE }, !env.DEMO_PASSCODE || body.passcode === env.DEMO_PASSCODE ? 200 : 401);
   }
 
   // ---------------- Client portal (token-scoped) ----------------
@@ -257,7 +248,6 @@ async function handle(req, env, url) {
   }
 
   // ---------------- Coordinator API ----------------
-  if (!isCoordinator(req, env)) return json({ error: 'Passcode required' }, 401);
 
   if (path === '/api/reset' && method === 'POST') { await store.reset(); return json({ ok: true }); }
 
