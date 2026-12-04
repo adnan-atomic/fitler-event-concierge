@@ -79,7 +79,7 @@ export function seedEvents() {
     id: '44444444-4444-4444-8444-444444444444', created_at: ago(12), updated_at: ago(2), status: 'guide_shared',
     client_token: 'demo-keystone-80', title: 'Keystone Partners · Annual client dinner', event_type: 'corporate',
     contact: e4Contact, inquiry_text: e4Inquiry, reply_draft: null,
-    triage: { ...mockTriage(e4Inquiry, e4Contact), spaces: [{ space_id: 'ballroom', name: 'The Ballroom', capacity: 275, reason: 'Best fit: rounds for 80 with room for remarks.' }] },
+    triage: { ...mockTriage(e4Inquiry, e4Contact), spaces: [{ space_id: 'ballroom', name: 'The Ballroom', capacity: 250, reason: 'Best fit: rounds for 80 with room for remarks.' }] },
     intake: { submitted_at: ago(4), answers: {
       occasion: 'Annual client appreciation dinner for Keystone Partners.',
       date: 'Thursday, April 15', guests: 80, timing: 'Evening',
