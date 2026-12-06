@@ -91,8 +91,8 @@ export function BeoView({ beo, changed = [] }) {
   );
 }
 
-// Client planning guide, in the style of Fitler Club's private events deck:
-// full-bleed photos of the booked room, spaced serif title, and specification boxes.
+// Client planning guide in Fitler Club's brand: the website's photo hero with a translucent navy panel,
+// Des Montilles title, deck-style specification boxes and website-style photo cards.
 export function GuideView({ guide, contactName, interactive, onSendSelections }) {
   const [checked, setChecked] = useState({});
   const [picked, setPicked] = useState({});
@@ -102,18 +102,27 @@ export function GuideView({ guide, contactName, interactive, onSendSelections })
   const photos = space?.photos || ['/spaces/entrance.jpg'];
   const sections = (guide.sections || []).filter((s) => s.id !== 'vendors' && (s.body || s.items?.length)); // vendors stay hidden
 
+  const glance = guide.sections?.find((x) => x.id === 'glance')?.items || [];
+  const fact = (k) => (glance.find((x) => x.startsWith(`${k}:`)) || '').replace(`${k}:`, '').trim();
+  const heroSub = [space?.name, fact('Date'), fact('Guests') && `${fact('Guests')} guests`].filter(Boolean).join('  •  ');
+  // Second room (for example the dinner room) named in the setup, for the photo cards.
+  const other = KB.spaces.find((x) => x.id !== space?.id && (guide.space?.setup || '').includes(x.name));
+  const cards = [
+    space && photos[1] && { img: photos[1], title: space.name, sub: `${space.level} · ${space.capacity.join(' · ')}`, link: 'Your space' },
+    other && { img: other.photos[0], title: other.name, sub: `${other.level} · ${other.capacity.join(' · ')}`, link: 'Also in your plan' },
+  ].filter(Boolean);
+
   return (
     <div className="guide">
-      <div className="guide-photo-row">
-        <img className="guide-photo" src={photos[0]} alt={space?.name || 'Fitler Club'} />
-        {photos[1] && <img className="guide-photo" src={photos[1]} alt="" />}
-      </div>
-      <div className="guide-body">
-        <div className="guide-head">
+      <div className="guide-hero" style={{ backgroundImage: `url(${photos[0]})` }} role="img" aria-label={space?.name || 'Fitler Club'}>
+        <div className="hero-panel">
           <div className="eyebrow">Your planning guide{contactName ? ` · prepared for ${contactName}` : ''}</div>
           <h1>{guide.title}</h1>
+          {heroSub && <div className="hero-sub">{heroSub}</div>}
           {space?.tagline && <div className="tagline">{space.tagline}</div>}
         </div>
+      </div>
+      <div className="guide-body">
         {space && (
           <div className="guide-specs">
             <div className="facts">
@@ -125,14 +134,24 @@ export function GuideView({ guide, contactName, interactive, onSendSelections })
             </div>
             <div className="spec">
               <div className="spec-label">Your event</div>
-              {(guide.sections.find((s) => s.id === 'glance')?.items || []).slice(0, 2).map((x) => <div key={x} className="spec-value" style={{ textTransform: 'none', letterSpacing: '.06em' }}>{x}</div>)}
-              {guide.space?.setup && <><div className="spec-label">Setup</div><div className="spec-value" style={{ textTransform: 'none', letterSpacing: '.04em' }}>{guide.space.setup}</div></>}
+              {glance.slice(0, 2).map((x) => <div key={x} className="spec-value">{x}</div>)}
+              {guide.space?.setup && <><div className="spec-label">Setup</div><div className="spec-value">{guide.space.setup}</div></>}
             </div>
           </div>
         )}
         <p className="guide-intro">{guide.intro}</p>
         {guide.update_note && <p className="small muted" style={{ textAlign: 'center' }}>{guide.update_note} · {new Date(guide.updated_at).toLocaleDateString()}</p>}
         {guide.approved_at && <p className="eyebrow" style={{ display: 'flex', justifyContent: 'center', margin: '4px 0 24px' }}>✓ Reviewed by your coordinator · {new Date(guide.approved_at).toLocaleDateString()}</p>}
+
+        {cards.length > 0 && (
+          <div className="photo-cards">
+            {cards.map((c) => (
+              <div className="photo-card" key={c.title} style={{ backgroundImage: `url(${c.img})` }}>
+                <div className="pc-text"><div className="pc-title">{c.title}</div><div className="pc-sub">{c.sub}</div><div className="pc-link">{c.link} ›</div></div>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="grid2">
           {sections.map((s) => (

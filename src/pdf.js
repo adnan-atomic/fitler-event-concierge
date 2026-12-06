@@ -25,7 +25,7 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
   const logo = await wordmarkPng().catch(() => null);
   let breaks = [];
   const canvas = await html2canvas(root, {
-    backgroundColor: '#ffffff',
+    backgroundColor: '#F0EBDB',
     scale: SCALE,
     useCORS: true,
     logging: false,
@@ -34,7 +34,7 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
       doc.documentElement.classList.add('pdf-mode');
       el.style.width = `${RENDER_WIDTH}px`;
       el.style.padding = '28px 30px 10px';
-      el.style.background = '#ffffff';
+      el.style.background = '#F0EBDB';
       const head = doc.createElement('div');
       head.className = 'pdf-head';
       if (logo) {
@@ -70,6 +70,16 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
     },
   });
 
+  // Trim empty cream space at the bottom so the last page is never blank.
+  let end = canvas.height;
+  { const g = canvas.getContext('2d'); const w = canvas.width; const step = 6 * SCALE;
+    for (let y = canvas.height - 1; y > 0; y -= step) {
+      const row = g.getImageData(0, y, w, 1).data; let ink = false;
+      const x0 = Math.floor(w * 0.04) * 4, x1 = Math.floor(w * 0.96) * 4; // ignore the outer edges
+      for (let x = x0; x < x1; x += 16) { if (Math.abs(row[x] - 240) + Math.abs(row[x + 1] - 235) + Math.abs(row[x + 2] - 219) > 24) { ink = true; break; } }
+      if (ink) { end = Math.min(canvas.height, y + 24 * SCALE); break; }
+    } }
+
   const pdf = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   const pageW = pdf.internal.pageSize.getWidth();
   const pageH = pdf.internal.pageSize.getHeight();
@@ -81,13 +91,15 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
 
   // Choose page cuts: the latest safe break that fits, otherwise a hard cut.
   const cuts = [0];
-  while (cuts[cuts.length - 1] + sliceMax < canvas.height) {
+  while (cuts[cuts.length - 1] + sliceMax < end) {
     const from = cuts[cuts.length - 1];
     const limit = from + sliceMax;
     const ok = breaks.filter((b) => b > from + sliceMax * 0.35 && b <= limit);
     cuts.push(ok.length ? ok[ok.length - 1] : limit);
   }
-  cuts.push(canvas.height);
+  cuts.push(end);
+  // A final slice that is only the bottom margin is not worth a page.
+  if (cuts.length > 2 && end - cuts[cuts.length - 2] <= 24 * SCALE) cuts.pop();
 
   const pages = cuts.length - 1;
   for (let i = 0; i < pages; i++) {
@@ -97,14 +109,16 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
     part.width = canvas.width;
     part.height = h;
     const ctx = part.getContext('2d');
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = '#F0EBDB';
     ctx.fillRect(0, 0, part.width, h);
     ctx.drawImage(canvas, 0, y0, canvas.width, h, 0, 0, canvas.width, h);
     if (i > 0) pdf.addPage();
+    pdf.setFillColor(240, 235, 219); // brand cream page
+    pdf.rect(0, 0, pageW, pageH, 'F');
     pdf.addImage(part.toDataURL('image/jpeg', 0.86), 'JPEG', margin, margin, usableW, h / pxPerPt, undefined, 'FAST');
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.5);
-    pdf.setTextColor(120);
+    pdf.setTextColor(16, 27, 40);
     pdf.text('Planning guide. Your coordinator confirms dates and pricing in your proposal and contract.', margin, pageH - 14);
     pdf.text(`Fitler Club · ${i + 1} / ${pages}`, pageW - margin, pageH - 14, { align: 'right' });
   }

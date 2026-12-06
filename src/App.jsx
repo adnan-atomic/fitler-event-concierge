@@ -76,7 +76,7 @@ export default function App() {
       {eventMatch
         ? <EventWorkspace key={eventMatch[1] + reloadKey} id={eventMatch[1]} flash={flash} />
         : <Dashboard key={reloadKey} flash={flash} />}
-      <div className="footer-note">Fitler Club · Event Concierge prototype · Rooms, menus and prices from Fitler Club's event files · Not connected to Tripleseat or HubSpot</div>
+      <div className="footer-note">Fitler Club · Event Concierge prototype · Rooms, menus and prices from Fitler Club's event files · Not connected to Tripleseat or HubSpot<span className="arrow-rule" /></div>
       <Toast msg={toast} />
     </>
   );

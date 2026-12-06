@@ -294,26 +294,36 @@ export default function ClientPortal({ token, view }) {
   useEffect(() => { load(); document.title = 'Your event · Fitler Club'; }, [token]);
   const flash = (m) => { setToast(m); setTimeout(() => setToast(''), 2600); load(); };
 
+  // Website-style header (navy, wordmark centred, spaced capitals either side) and a navy title band.
   const header = (
     <div className="client-top">
+      <span className="side">Private Events</span>
       <Mark word />
-      <div className="sub">Event Planning Concierge</div>
+      <span className="side r">Planning Concierge</span>
+    </div>
+  );
+  const band = (
+    <div className="client-band">
+      <div className="sub">Plan your event</div>
       <div className="tag">Every detail handled, so you can enjoy every moment.</div>
     </div>
   );
-  if (err) return <div className="client">{header}<div className="client-wrap single"><div className="card"><h2>This link isn't available</h2><p className="muted">Please contact your coordinator for a fresh link.</p></div></div></div>;
-  if (!data) return <div className="client">{header}<div className="client-wrap single"><span className="spinner dark" /></div></div>;
+  const footer = (
+    <footer className="footer-note">Fitler Club · Private Events · 24 S 24th Street, Philadelphia · events@fitlerclub.com · 215-575-9092<span className="arrow-rule" /></footer>
+  );
+  if (err) return <div className="client">{header}{band}<div className="client-wrap single"><div className="card"><h2>This link isn't available</h2><p className="muted">Please contact your coordinator for a fresh link.</p></div></div></div>;
+  if (!data) return <div className="client">{header}{band}<div className="client-wrap single"><span className="spinner dark" /></div></div>;
 
   if (data.locked) {
     return (
-      <div className="client">{header}
+      <div className="client">{header}{band}
         <div className="client-wrap single"><div className="locked">
           <div className="eyebrow" style={{ justifyContent: 'center', display: 'flex' }}>Coming soon</div>
           <h1 style={{ marginTop: 12 }}>Your planning space</h1>
-          <hr className="rule" style={{ width: 80, margin: '18px auto' }} />
-          <p className="tagline">Your private planning space opens as soon as your event is booked. Your coordinator will send you the link.</p>
+          <p className="lead">Your private planning space opens as soon as your event is booked. Your coordinator will send you the link.</p>
           <p className="small muted" style={{ marginTop: 26 }}>Questions in the meantime? events@fitlerclub.com · 215-575-9092</p>
         </div></div>
+        {footer}
       </div>
     );
   }
@@ -336,7 +346,8 @@ export default function ClientPortal({ token, view }) {
   return (
     <div className="client">
       {header}
-      {notYet && <div className="client-wrap single"><div className="locked"><h1>Your planning space</h1><p className="tagline">It opens as soon as your event is booked.</p></div></div>}
+      {!(view !== 'changes' && data.status === 'guide_shared' && data.guide) && band}
+      {notYet && <div className="client-wrap single"><div className="locked"><h1>Your planning space</h1><p className="lead">It opens as soon as your event is booked.</p></div></div>}
       {data.status === 'concierge_sent' && (
         <div className="client-wrap">
           <Intake token={token} data={data} onDone={load} />
@@ -381,6 +392,7 @@ export default function ClientPortal({ token, view }) {
           </div>
         </>
       )}
+      {footer}
       {toast && <div className="toast">{toast}</div>}
     </div>
   );
