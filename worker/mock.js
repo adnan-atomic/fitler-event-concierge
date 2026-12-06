@@ -7,7 +7,7 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?/i;
 
 export function parseGuests(text = '') {
-  const m = text.match(/(\d{2,4})\s*(?:-|–|to)?\s*(\d{2,4})?\s*(?:guests|people|attendees|ppl|pax|persons|colleagues|of us|employees|team members|friends|adults)/i)
+  const m = text.match(/(\d{2,4})\s*(?:-|–|to)?\s*(\d{2,4})?\s*(?:guests|people|attendees|ppl|pax|persons|colleagues|of us|employees|team members|friends|adults|directors|board members|executives|participants|partners|leaders|delegates|clients|staff)/i)
     || text.match(/(?:group of|party of|now|about|around|roughly|~)\s*(\d{2,4})\b(?!\s*(?:am|pm|:))/i);
   if (!m) return null;
   return Number(m[2] || m[1]);
@@ -78,6 +78,14 @@ const joinList = (arr) => (arr.length <= 1 ? arr.join('') : `${arr.slice(0, -1).
 
 // Client answers are written in the first person ("our COO"). The guide speaks to the client,
 // so never paste them unchanged: turn first-person wording into second person.
+// Internal brief wording for the client's own phrases: "our COO" → "Client's COO".
+export function clients(text = '') {
+  return String(text)
+    .replace(/(^|[.!?]\s+)(?:our|my)\b/gi, (m, p) => `${p}Client's`)
+    .replace(/\b(?:our|my)\b/gi, "the client's")
+    .replace(/\bus\b/g, 'the client');
+}
+
 export function yours(text = '') {
   return String(text || '').trim().replace(/\.$/, '')
     .replace(/\bI am\b/g, 'you are').replace(/\bI'm\b/gi, "you're").replace(/\bI've\b/gi, "you've").replace(/\bI'll\b/gi, "you'll")
@@ -200,15 +208,6 @@ function setupFor(space, format, hasDinner, dinnerSpace) {
   return 'Reception with high-top tables';
 }
 
-function rentalAmount(space, evening, hours) {
-  const r = space.rental || '';
-  const pm = r.match(/PM \$([\d,]+)/); const am = r.match(/AM \$([\d,]+)/);
-  if (am && pm) return Number((evening ? pm : am)[1].replace(/,/g, ''));
-  const n = Number((r.match(/\$([\d,]+)/) || [])[1]?.replace(/,/g, ''));
-  if (!n) return 0;
-  return /per hour/.test(r) ? n * (hours || 3) : n;
-}
-
 function runFor(meals, space, fullDay, evening, format, agenda = '', dinnerSpace = null) {
   const dinnerAt = dinnerSpace && dinnerSpace.id !== space.id ? ` in ${dinnerSpace.name}` : '';
   if (fullDay) {
@@ -292,14 +291,6 @@ export function mockGuide(event, coordinator = 'the Fitler Club Events Team') {
   const approvers = !approverText ? '' : sentence ? `your approvers (${approverText})` : /^\s*your\b/i.test(approverText) ? approverText : `your approvers (${approverText})`;
   const min = minimumFor(space, date?.weekday);
 
-  // Indicative estimate from listed prices: priced meals, the bar (deluxe low, premium high) and the rental fee.
-  const mealsPP = meals.reduce((s, m) => s + (m.price || 0), 0);
-  const hours = bar?.hours || 3;
-  const deluxe = KB.bar[0].firstHour + KB.bar[0].addlHour * (hours - 1);
-  const premium = KB.bar[1].firstHour + KB.bar[1].addlHour * (hours - 1);
-  const rental = rentalAmount(space, evening || hasDinner, hours);
-  const unpriced = meals.filter((m) => m.price == null).map((m) => m.meal.toLowerCase());
-
   const decisions = list([
     hasDinner && meals.find((m) => m.meal === 'Dinner').menu_id === 'plated' ? 'Choose your appetizer, two entrées and dessert for the plated dinner' : hasDinner ? 'Confirm your dinner menu with our culinary team' : null,
     hasDinner && guests >= 75 && meals.find((m) => m.meal === 'Dinner').menu_id === 'plated' ? 'Share entrée counts (required for 75 guests or more)' : null,
@@ -360,12 +351,6 @@ export function mockGuide(event, coordinator = 'the Fitler Club Events Team') {
       { owner: 'Fitler Club', text: hasDinner ? 'Set up your menu conversation with our culinary team' : 'Walk through the final timings with you' },
     ],
     options,
-    estimate: {
-      low: Math.round((guests * (mealsPP + (bar ? deluxe : 0)) + rental) / 100) * 100,
-      high: Math.round((guests * (mealsPP + (bar ? premium : 0)) + rental) / 100) * 100,
-      guests,
-      note: `Indicative estimate from Fitler Club's listed menu and bar prices${rental ? ' plus the room rental fee' : ''}${bar ? ' (deluxe to premium bar)' : ''}${unpriced.length ? `, excluding ${unpriced.join(' and ')}` : ''}. Tax and service charge are additional. Your proposal confirms pricing.`,
-    },
   };
 
   const timeline = run.map((r) => { const [time, ...rest] = r.split(' — '); return rest.length ? { time, item: rest.join(' — ') } : { time: '', item: r }; });
@@ -387,7 +372,7 @@ export function mockGuide(event, coordinator = 'the Fitler Club Events Team') {
     dietary: diet.length ? `${diet.join(', ')}${a.dietary_detail ? ` (${a.dietary_detail})` : ''}` : 'None noted',
     av_needs: beo.av.join(', ') || 'None', timeline: run.join(' | '),
     guest_arrival: a.arrival || 'Not stated', parking,
-    approvers: a.approvers || 'Not stated', budget: a.budget || 'Not stated', client_notes: a.anything || '',
+    approvers: a.approvers ? clients(a.approvers) : 'Not stated', budget: a.budget || 'Not stated', client_notes: a.anything ? clients(a.anything) : '',
     open_questions: list([!a.date ? 'Date options' : null, meals.some((m) => m.price == null) ? 'Lunch menu' : null, 'Final dietary counts']).join('; '),
   };
   return { guide, brief, beo };

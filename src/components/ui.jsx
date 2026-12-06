@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { KB, money, priceText, spaceById, sortCourses } from '../../shared/kb.js';
 import { STAGES, stageIndex } from '../api.js';
 
@@ -96,13 +96,10 @@ export function BeoView({ beo, changed = [] }) {
 export function GuideView({ guide, contactName, interactive, onSendSelections }) {
   const [checked, setChecked] = useState({});
   const [picked, setPicked] = useState({});
-  const [guests, setGuests] = useState(guide?.estimate?.guests || 40);
   const options = (guide?.options || []).filter((o) => o.price !== undefined); // only Fitler-sourced extras
-  const addOnTotal = useMemo(() => options.filter((o) => picked[o.id] && o.price != null).reduce((sum, o) => sum + o.price * (/per person/.test(o.unit || '') ? guests : 1), 0), [picked, guests, options]);
   if (!guide) return null;
   const space = spaceById(guide.space?.id) || KB.spaces.find((s) => (guide.sections || []).some((x) => x.id === 'spaces' && (x.items || []).some((i) => i.startsWith(s.name))));
   const photos = space?.photos || ['/spaces/entrance.jpg'];
-  const scale = guide.estimate?.guests ? guests / guide.estimate.guests : 1;
   const sections = (guide.sections || []).filter((s) => s.id !== 'vendors' && (s.body || s.items?.length)); // vendors stay hidden
 
   return (
@@ -131,13 +128,6 @@ export function GuideView({ guide, contactName, interactive, onSendSelections })
               {(guide.sections.find((s) => s.id === 'glance')?.items || []).slice(0, 2).map((x) => <div key={x} className="spec-value" style={{ textTransform: 'none', letterSpacing: '.06em' }}>{x}</div>)}
               {guide.space?.setup && <><div className="spec-label">Setup</div><div className="spec-value" style={{ textTransform: 'none', letterSpacing: '.04em' }}>{guide.space.setup}</div></>}
             </div>
-            {guide.estimate && (
-              <div className="spec estimate-box">
-                <div className="spec-label">Indicative estimate</div>
-                <div className="spec-big">{money(guide.estimate.low * scale)} – {money(guide.estimate.high * scale)}</div>
-                <div className="estimate-note">{guide.estimate.note}</div>
-              </div>
-            )}
           </div>
         )}
         <p className="guide-intro">{guide.intro}</p>
@@ -177,11 +167,7 @@ export function GuideView({ guide, contactName, interactive, onSendSelections })
         {options.length > 0 && (
           <div className="gsec">
             <div className="spread">
-              <div><h3>Extras to consider</h3><div className="muted small">From Fitler Club's event menus. Listed prices; your coordinator includes anything you pick in your proposal.</div></div>
-              <label className="small row" style={{ gap: 8 }}>Guests
-                <input type="range" min="10" max="300" value={guests} onChange={(e) => setGuests(Number(e.target.value))} disabled={!interactive} />
-                <b style={{ minWidth: 30 }}>{guests}</b>
-              </label>
+              <div><h3>Extras to consider</h3><div className="muted small">From Fitler Club's published menus, at their listed prices. Tax and service charge are additional; your coordinator includes anything you pick in your proposal.</div></div>
             </div>
             <div className="grid2" style={{ gap: 8, marginTop: 12 }}>
               {options.map((o) => (
@@ -195,10 +181,9 @@ export function GuideView({ guide, contactName, interactive, onSendSelections })
               ))}
             </div>
             {interactive && (
-              <div className="spread" style={{ marginTop: 10 }}>
-                <div className="small">Selected extras at listed prices{addOnTotal ? ` for ${guests} guests` : ''}: <b>{addOnTotal ? `${money(addOnTotal)} (indicative, before tax & service charge)` : '—'}</b></div>
+              <div className="spread" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
                 <button className="btn sm no-print" disabled={!Object.values(picked).some(Boolean)}
-                  onClick={() => onSendSelections?.(options.filter((o) => picked[o.id]).map((o) => o.name), guests)}>
+                  onClick={() => onSendSelections?.(options.filter((o) => picked[o.id]).map((o) => o.name))}>
                   Send my picks to my coordinator
                 </button>
               </div>

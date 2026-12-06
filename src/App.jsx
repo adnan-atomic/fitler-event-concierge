@@ -40,18 +40,6 @@ function TopBar({ config, onReset }) {
         <Brand title="Event Concierge" />
       </a>
       <div className="row" style={{ gap: 10 }}>
-        {config && (
-          <span className="pill" title={config.model || 'Template engine (no model key configured)'}>
-            <span className={`dot ${config.ai === 'claude' ? 'good' : 'warn'}`} />
-            {config.ai === 'claude' ? 'AI: Claude' : 'AI: template mode'}
-          </span>
-        )}
-        {config && (
-          <span className="pill" title={config.email ? 'Clients can email their guide as a PDF (Mailgun)' : 'Add MAILGUN_API_KEY and MAILGUN_DOMAIN to turn on guide emails'}>
-            <span className={`dot ${config.email ? 'good' : 'neutral'}`} />{config.email ? 'Email: on' : 'Email: off'}
-          </span>
-        )}
-        {config && <span className="pill" title="Where data is stored">{config.store === 'supabase' ? 'Supabase' : 'In-memory'}</span>}
         <button className={`link ${arm ? 'armed' : ''}`} onClick={click}>{arm ? 'Click again to reset' : 'Reset demo'}</button>
       </div>
     </header>

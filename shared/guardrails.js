@@ -14,10 +14,11 @@ const RULES = [
   },
   {
     id: 'firm_price', label: 'Quotes a firm price',
-    why: 'Only indicative ranges may be shown — never a firm price.',
+    why: 'The tool only shows prices from the published menus, never a total or estimate.',
     patterns: [
       /\b(?:total|final price|price|cost|quote|it will be|it's|that's)\b[^.!?\n]{0,25}?\$\s?\d[\d,]*(?:\.\d{2})?(?!\s*(?:–|-|to)\s*\$?\d)/gi,
       /\b(?:firm|fixed|final|locked)\s+(?:quote|price|pricing|rate)\b/gi,
+      /\b(?:estimate[ds]?|estimated|ballpark|in total|all-in|altogether|roughly|approximately)\b[^.!?\n]{0,30}?\$\s?\d/gi,
     ],
   },
   {
@@ -54,7 +55,8 @@ export function checkText(text = '', where = '') {
       while ((m = re.exec(text))) {
         // Allow ranges/indicative language right around a dollar amount.
         const ctx = text.slice(Math.max(0, m.index - 30), m.index + m[0].length + 30).toLowerCase();
-        if (rule.id === 'firm_price' && /(indicative|estimate|approx|starting|range|typically|from \$)/.test(ctx)) continue;
+        // A published menu price with its unit is fine; totals and estimates are not.
+        if (rule.id === 'firm_price' && !/estimate|ballpark|in total|all-in|altogether|roughly|approximately/.test(m[0].toLowerCase()) && /\$\s?[\d,]+(?:\.\d{2})?\s*(?:per person|per hour|rental fee|first hour|each additional hour|minimum)/.test(text.slice(m.index, m.index + m[0].length + 40).toLowerCase())) continue;
         if (rule.id === 'discount' && /\b(no|never|not)\b[^.]{0,20}(discount|complimentary|waive)/.test(ctx)) continue;
         flags.push({ rule: rule.id, label: rule.label, why: rule.why, match: m[0].trim(), where });
       }

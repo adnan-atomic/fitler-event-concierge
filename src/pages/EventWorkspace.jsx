@@ -377,8 +377,10 @@ export default function EventWorkspace({ id, flash }) {
   useEffect(() => { load(); }, [id]);
   if (!d) return <div className="page"><span className="spinner dark" /></div>;
   const e = d.event;
-  const open = d.requests.filter((r) => r.status === 'open').length;
-  const tabs = [['inquiry', 'Inquiry & reply'], ['guide', 'Planning guide'], ['brief', 'Brief & BEO'], ['requests', `Change log${open ? ` (${open})` : ''}`], ['activity', 'Activity log']];
+  const isChange = (r) => r.kind !== 'question' && r.analysis?.mismatches?.length;
+  const openChanges = d.requests.filter((r) => r.status === 'open' && isChange(r)).length;
+  const openOther = d.requests.filter((r) => r.status === 'open' && !isChange(r)).length;
+  const tabs = [['inquiry', 'Inquiry & reply'], ['guide', 'Planning guide'], ['brief', 'Brief & BEO'], ['requests', `Change log${openChanges ? ` (${openChanges})` : ''}${openOther ? ` · ${openOther} question${openOther > 1 ? 's' : ''}` : ''}`], ['activity', 'Activity log']];
 
   return (
     <main className="page">

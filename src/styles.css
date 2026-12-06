@@ -1,59 +1,65 @@
-/* Fitler Club look, following the Private Events deck: white pages, spaced serif capitals
-   (Bodoni), Poppins specification labels, Avenir-like body text (Mulish), Garamond italic
-   taglines, thin black rules, full-bleed photography and bracketed specification boxes. */
+/* Fitler Club look, following the 2024 Brand Book: Des Montilles for titles and stand-out notes,
+   FranklinGothic URW Cond Book for body and captions, and the brand colour palette (navy #101B28,
+   cream #F0EBDB, gold #C79358, orange #D98D31, sage #86977F, blue #5290A9, red #CB3325).
+   Free stand-ins until the licensed fonts are supplied: La Belle Aurore for Des Montilles,
+   Archivo Narrow for FranklinGothic Cond. Layout keeps the Private Events deck: white pages,
+   spaced capitals, thin rules, full-bleed photography and bracketed specification boxes. */
 :root {
-  --ink: #302927;          /* deck cover brown-black */
-  --navy: #302927;         /* primary text */
-  --navy-2: #302927;
-  --deep: #302927;
-  --steel: #5B6670;
-  --steel-soft: #EEF1F3;
-  --steel-line: #D8DDE1;
-  --steel-a: #F7F5F2;
-  --ember: #302927;        /* accent = ink, as in the deck */
-  --ember-deep: #302927;
-  --ember-soft: #F1EDE8;
-  --ember-line: #D9D2CA;
-  --slate: #6E6662;
-  --slate-deep: #4A4341;
-  --line: #E6E1DB;
-  --line-strong: #302927;
+  --ink: #101B28;          /* brand navy */
+  --navy: #101B28;
+  --navy-2: #101B28;
+  --deep: #101B28;
+  --steel: #5290A9;
+  --steel-soft: #EEF4F7;
+  --steel-line: #CBDDE5;
+  --steel-a: #F7F4EC;
+  --ember: #101B28;
+  --ember-deep: #101B28;
+  --ember-soft: #F0EBDB;   /* brand cream */
+  --ember-line: #DDD3B9;
+  --gold: #C79358;
+  --orange: #D98D31;
+  --slate: #56606B;
+  --slate-deep: #2E3946;
+  --line: #E4E4E4;         /* brand light grey */
+  --line-strong: #101B28;
   --mist: #FFFFFF;
   --paper: #FFFFFF;
-  --row-hover: #FAF8F5;
-  --topbar-bg: rgba(255, 255, 255, .94);
+  --row-hover: #FAF7EF;
+  --topbar-bg: rgba(255, 255, 255, .95);
   --shadow-sm: none;
-  --shadow-md: 0 10px 30px -18px rgba(48, 41, 39, .35);
-  --shadow-lg: 0 30px 60px -30px rgba(48, 41, 39, .45);
-  --good: #2F6B4F; --good-bg: #E8F2EC;
-  --warn: #8A5A12; --warn-bg: #F7EEDD;
-  --bad: #9E3328; --bad-bg: #F8E6E2;
-  --hl: #F4EEE6; --hl-line: #302927;
-  --hero: #302927;
-  --display: "Bodoni Moda", "Bodoni 72", "Didot", Georgia, serif;
-  --label: "Poppins", "Avenir Next", system-ui, sans-serif;
-  --body: "Mulish", "Avenir", "Avenir Next", system-ui, sans-serif;
-  --italic: "Cormorant Garamond", Garamond, Georgia, serif;
-  --mono: var(--label);
+  --shadow-md: 0 10px 30px -18px rgba(16, 27, 40, .35);
+  --shadow-lg: 0 30px 60px -30px rgba(16, 27, 40, .45);
+  --good: #4F6447; --good-bg: #E7ECE4;   /* from sage #86977F */
+  --warn: #8C5512; --warn-bg: #F8EBD8;   /* from orange #D98D31 */
+  --bad: #A8291D; --bad-bg: #F8E3E0;     /* from red #CB3325 */
+  --hl: #F0EBDB; --hl-line: #101B28;
+  --hero: #101B28;
+  --display: "Archivo Narrow", "FranklinGothic URW Cond", "Franklin Gothic Medium Cond", "Arial Narrow", sans-serif;
+  --label: var(--display);
+  --body: var(--display);
+  --script: "La Belle Aurore", "Des Montilles", cursive;
+  --italic: var(--script);
+  --mono: var(--display);
   --radius: 0px;
   color-scheme: light;
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-body { background: var(--mist); color: var(--navy); font: 15px/1.65 var(--body); -webkit-font-smoothing: antialiased; }
+body { background: var(--mist); color: var(--navy); font: 16px/1.55 var(--body); -webkit-font-smoothing: antialiased; }
 a { color: var(--ink); text-underline-offset: 3px; }
 button { font: inherit; cursor: pointer; }
 input, textarea, select { font: inherit; color: inherit; }
 img { max-width: 100%; }
 
-/* Headings: spaced serif capitals, as in the deck ("THE EVENT COMPLEX"). */
+/* Titles in the brand script (Des Montilles); section headings in spaced condensed capitals. */
 h1, h2, h3 { font-family: var(--display); font-weight: 500; margin: 0; color: var(--ink); }
-h1 { font-size: 26px; line-height: 1.25; letter-spacing: .16em; text-transform: uppercase; }
+h1 { font-family: var(--script); font-weight: 400; font-size: 38px; line-height: 1.3; letter-spacing: 0; text-transform: none; }
 h2 { font-size: 19px; line-height: 1.3; letter-spacing: .16em; text-transform: uppercase; }
 h3 { font-size: 15px; line-height: 1.35; letter-spacing: .14em; text-transform: uppercase; }
 h1 em, h2 em { font-style: normal; }
-.tagline { font-family: var(--italic); font-style: italic; font-size: 19px; line-height: 1.45; color: var(--slate-deep); }
+.tagline { font-family: var(--script); font-style: normal; font-size: 22px; line-height: 1.5; color: var(--slate-deep); }
 .muted { color: var(--slate); }
 .small { font-size: 13px; }
 .eyebrow { display: inline-flex; align-items: center; gap: 10px; font-family: var(--label); font-size: 11px; letter-spacing: .28em; text-transform: uppercase; color: var(--slate-deep); font-weight: 500; }
@@ -122,7 +128,7 @@ select.input { appearance: auto; }
 .spec::before, .spec::after { content: ''; position: absolute; top: 0; bottom: 0; width: 1.5px; background: linear-gradient(var(--ink) 0 16px, transparent 16px calc(100% - 16px), var(--ink) calc(100% - 16px)); }
 .spec::before { left: 0; } .spec::after { right: 0; }
 .spec-label { font-family: var(--label); font-size: 10.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--ink); font-weight: 500; }
-.spec-note { font-family: var(--italic); font-style: italic; font-size: 13px; color: var(--slate-deep); margin-top: 2px; }
+.spec-note { font-family: var(--body); font-size: 13.5px; color: var(--slate-deep); margin-top: 2px; }
 .spec-value { font-family: var(--label); font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink); margin: 2px 0 10px; }
 .spec-value:last-child { margin-bottom: 0; }
 .spec-big { font-family: var(--display); font-size: 24px; letter-spacing: .06em; color: var(--ink); margin: 4px 0; }
@@ -162,7 +168,7 @@ select.input { appearance: auto; }
 .step.now { color: var(--ink); font-weight: 600; }
 
 /* ---------- Misc blocks ---------- */
-.quote { border-left: 2px solid var(--ink); background: var(--steel-a); padding: 12px 16px; font-family: var(--italic); font-size: 18px; font-style: italic; color: var(--slate-deep); white-space: pre-wrap; }
+.quote { border-left: 2px solid var(--ink); background: var(--steel-a); padding: 12px 16px; font-family: var(--body); font-size: 16px; color: var(--slate-deep); white-space: pre-wrap; }
 .signal { display: flex; gap: 10px; align-items: flex-start; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .signal:last-child { border-bottom: 0; }
 .signal b { min-width: 104px; display: inline-block; font-weight: 700; }
@@ -213,7 +219,7 @@ dl.kv dd { margin: 0; }
 /* ---------- Dashboard hero ---------- */
 .dash-hero { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 0; align-items: stretch; background: #fff; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); min-height: 340px; margin-bottom: 8px; }
 .dash-copy { padding: 34px 34px 30px 4px; display: flex; flex-direction: column; justify-content: center; border-right: 1px solid var(--line); }
-.dash-hero h1 { font-size: 30px; letter-spacing: .22em; margin: 14px 0 6px; }
+.dash-hero h1 { font-size: 44px; margin: 10px 0 4px; }
 .dash-hero p { color: var(--slate-deep); margin: 0 0 22px; max-width: 420px; }
 .dash-art { position: relative; min-height: 320px; background: linear-gradient(180deg, #FBFAF8, #F3EFEA); }
 .pipeline3d { position: absolute; inset: 0; }
@@ -221,6 +227,8 @@ dl.kv dd { margin: 0; }
 .scene-labels { position: absolute; inset: 0; pointer-events: none; }
 .room-label { font-family: var(--label); font-size: 8.5px; letter-spacing: .18em; text-transform: uppercase; color: var(--ink); background: rgba(255, 255, 255, .92); border: 1px solid var(--ink); padding: 2px 6px; white-space: nowrap; }
 .room-label.minor { border-color: transparent; background: transparent; color: var(--slate); }
+.scene-narrow .room-label { font-size: 7px; letter-spacing: .1em; padding: 1px 4px; }
+.scene-narrow .level-label { font-size: 9px; letter-spacing: .24em; }
 .level-label { font-family: var(--display); font-size: 11px; letter-spacing: .32em; text-transform: uppercase; color: var(--slate-deep); white-space: nowrap; }
 .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 20px; font-family: var(--label); font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--slate-deep); }
 .legend span { display: inline-flex; align-items: center; gap: 7px; }
@@ -260,13 +268,11 @@ dl.kv dd { margin: 0; }
 @media (max-width: 760px) { .guide-photo-row { grid-template-columns: 1fr; } .guide-photo-row .guide-photo + .guide-photo { display: none; } }
 .guide-head { text-align: center; padding: 34px 16px 10px; }
 .guide-head .eyebrow { justify-content: center; }
-.guide-head h1 { margin: 12px 0 6px; font-size: 24px; letter-spacing: .2em; }
+.guide-head h1 { margin: 10px 0 6px; font-size: 40px; }
 .guide-head .tagline { max-width: 720px; margin: 8px auto 0; }
-.guide-specs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 26px; align-items: center; padding: 26px 0 30px; border-bottom: 1px solid var(--ink); }
+.guide-specs { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; align-items: center; padding: 26px 0 30px; border-bottom: 1px solid var(--ink); }
 @media (max-width: 760px) { .guide-specs { grid-template-columns: 1fr; } }
 .guide-intro { max-width: 760px; margin: 26px auto 6px; text-align: center; font-size: 16px; color: var(--slate-deep); }
-.estimate-box .spec-big { font-size: 26px; }
-.estimate-note { font-family: var(--italic); font-style: italic; font-size: 13.5px; color: var(--slate-deep); margin-top: 6px; line-height: 1.4; }
 .guide-body { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 .gsec { background: #fff; border: 0; border-top: 1px solid var(--ink); padding: 22px 0 6px; }
 .gsec h3 { font-size: 14px; letter-spacing: .2em; margin-bottom: 8px; }

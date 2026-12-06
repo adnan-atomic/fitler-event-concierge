@@ -81,10 +81,10 @@ export default function Dashboard({ flash }) {
           <p>AI drafts and flags; you review, approve and send. Each orb is an event landing in the room the concierge suggests.</p>
           <button className="btn brass" onClick={() => setModal(true)}>+ New inquiry</button>
           <div className="legend">
-            <span><i style={{ background: '#302927' }} />New inquiry</span>
-            <span><i style={{ background: '#B08A5B' }} />Proposal out</span>
-            <span><i style={{ background: '#5B6670' }} />Booked</span>
-            <span><i style={{ background: '#2F6B4F' }} />Guide shared</span>
+            <span><i style={{ background: '#101B28' }} />New inquiry</span>
+            <span><i style={{ background: '#D98D31' }} />Proposal out</span>
+            <span><i style={{ background: '#5290A9' }} />Booked</span>
+            <span><i style={{ background: '#86977F' }} />Guide shared</span>
           </div>
         </div>
         <div className="dash-art">

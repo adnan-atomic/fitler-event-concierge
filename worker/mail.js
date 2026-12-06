@@ -54,22 +54,23 @@ export async function sendGuideEmail(env, { to, senderName, eventTitle, note, pd
   const text = [
     `Here is the Fitler Club planning guide for ${eventTitle}${by}. It is attached as a PDF.`,
     note ? `\nMessage from ${senderName || 'the sender'}:\n${note}` : '',
-    '\nThe guide is indicative. Your Fitler Club coordinator confirms dates and pricing in your proposal and contract.',
+    '\nYour Fitler Club coordinator confirms dates and pricing in your proposal and contract.',
     '\nFitler Club · Philadelphia',
   ].join('\n');
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#212327;font-family:'Century Gothic',Futura,Arial,sans-serif;color:#ffffff">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#212327;padding:32px 12px"><tr><td align="center">
-<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#151515;border:1px solid #34373C">
-<tr><td style="background:#071C29;padding:28px 32px;text-align:center">
-<div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:30px;color:#ffffff">Fitler Club</div>
-<div style="margin-top:8px;font-size:11px;letter-spacing:5px;text-transform:uppercase;color:#CCD1D3;font-weight:bold">Event Planning Concierge</div>
+  // Fitler Club 2024 Brand Book colours: navy #101B28, cream #F0EBDB, gold #C79358.
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;background:#F0EBDB;font-family:'Franklin Gothic Book','Arial Narrow',Arial,sans-serif;color:#101B28">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F0EBDB;padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #E4E4E4">
+<tr><td style="background:#101B28;padding:28px 32px;text-align:center">
+<div style="font-family:'Brush Script MT','Segoe Script',cursive;font-size:32px;color:#F0EBDB">Fitler Club</div>
+<div style="margin-top:8px;font-size:11px;letter-spacing:5px;text-transform:uppercase;color:#C79358">Event Planning Concierge</div>
 </td></tr>
-<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6;color:#ffffff">
+<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6;color:#101B28">
 <p style="margin:0 0 14px">Here is the Fitler Club planning guide for <b>${esc(eventTitle)}</b>${esc(by)}. It is attached as a PDF.</p>
-${note ? `<p style="margin:0 0 14px;padding:12px 16px;border-left:2px solid #ffffff;background:#1B1D20;font-family:Georgia,serif;font-style:italic;color:#CCD1D3">${esc(note).replace(/\n/g, '<br>')}</p>` : ''}
-<p style="margin:18px 0 0;font-size:12.5px;color:#A8A8A8">The guide is indicative. Your Fitler Club coordinator confirms dates and pricing in your proposal and contract.</p>
+${note ? `<p style="margin:0 0 14px;padding:12px 16px;border-left:2px solid #C79358;background:#F0EBDB;color:#101B28">${esc(note).replace(/\n/g, '<br>')}</p>` : ''}
+<p style="margin:18px 0 0;font-size:12.5px;color:#56606B">Your Fitler Club coordinator confirms dates and pricing in your proposal and contract.</p>
 </td></tr>
-<tr><td style="padding:16px 32px;border-top:1px solid #34373C;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#A8A8A8;text-align:center">Fitler Club · Philadelphia</td></tr>
+<tr><td style="padding:16px 32px;border-top:1px solid #E4E4E4;font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#56606B;text-align:center">Fitler Club · Philadelphia</td></tr>
 </table></td></tr></table></body></html>`;
 
   const form = new FormData();

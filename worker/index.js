@@ -60,12 +60,7 @@ function clientView(e, requests) {
 function syncGuideGuests(guide, from, to) {
   if (!guide || !to || from === to) return guide;
   const g = structuredClone(guide);
-  if (g.estimate?.guests) {
-    const ratio = to / g.estimate.guests;
-    g.estimate.low = Math.round((g.estimate.low * ratio) / 100) * 100;
-    g.estimate.high = Math.round((g.estimate.high * ratio) / 100) * 100;
-    g.estimate.guests = to;
-  }
+  delete g.estimate;
   if (from) {
     const fix = (t) => typeof t !== 'string' ? t : t
       .replace(new RegExp(`(Guests:\\s*(?:about|around|roughly)?\\s*)${from}\\b`, 'gi'), `$1${to}`)

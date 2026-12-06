@@ -10,7 +10,7 @@ const SCALE = 2;
 
 // html2canvas draws complex SVG paths poorly, so rasterise the wordmark with the browser first.
 async function wordmarkPng() {
-  const svg = FC_WORDMARK.replace('fill="currentColor"', 'fill="#151515"').replace('<svg ', '<svg width="680" height="155" ');
+  const svg = FC_WORDMARK.replace('fill="currentColor"', 'fill="#101B28"').replace('<svg ', '<svg width="680" height="155" ');
   const img = new Image();
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   await img.decode();
@@ -105,7 +105,7 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(7.5);
     pdf.setTextColor(120);
-    pdf.text('Indicative information only. Your coordinator confirms dates and pricing in your proposal and contract.', margin, pageH - 14);
+    pdf.text('Planning guide. Your coordinator confirms dates and pricing in your proposal and contract.', margin, pageH - 14);
     pdf.text(`Fitler Club · ${i + 1} / ${pages}`, pageW - margin, pageH - 14, { align: 'right' });
   }
   pdf.setProperties({ title: `Fitler Club · ${title}`, author: 'Fitler Club Events', subject: 'Event planning guide' });

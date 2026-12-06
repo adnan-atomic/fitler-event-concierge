@@ -1,4 +1,4 @@
-// Demo seed data: four fictional corporate events at different stages of the workflow.
+// Demo seed data: five fictional corporate events at different stages of the workflow.
 // Rooms, menus and prices come from Fitler Club's own files (shared/kb.js); clients are fictional.
 import { mockTriage, mockGuide } from './mock.js';
 
@@ -45,6 +45,15 @@ export function seedEvents() {
   requests.push({ id: 'aaaaaaa1-0000-4000-8000-000000000001', event_id: e1.id, created_at: ago(0, 5), kind: 'question', source: 'client_portal',
     body: 'Can our two remote partners present over video during the morning session, and will someone help them test beforehand?', analysis: null, status: 'open' });
   log(e1.id, 'client', 'Asked a question in the guide', null, ago(0, 5));
+  // One client change waiting for the coordinator, so the change log has something to confirm.
+  const e1Changes = [
+    { field: 'Guest count', current: '36', requested: '40', departments: ['Kitchen', 'Staffing', 'Setup'], severity: 'medium', note: '+4 guests' },
+    { field: 'AV', current: (e1.beo.av || []).join(', ') || 'None', requested: 'Add On-site AV technician', departments: ['AV', 'Setup'], severity: 'medium', note: '' },
+  ];
+  requests.push({ id: 'aaaaaaa1-0000-4000-8000-000000000002', event_id: e1.id, created_at: ago(0, 3), kind: 'change', source: 'client_portal', status: 'open',
+    body: 'Guest count: 36 → 40; Add AV: On-site AV technician\nNote: Four more partners confirmed, and we would like a technician on hand for the remote session.',
+    analysis: { structured: true, requested_by: e1Contact.name, summary: '2 changes requested', mismatches: e1Changes, note: 'Four more partners confirmed, and we would like a technician on hand for the remote session.' } });
+  log(e1.id, 'client', `${e1Contact.name} requested 2 changes: Guest count: 36 → 40; Add AV: On-site AV technician`, null, ago(0, 3));
 
   // 2. Product launch reception: proposal out, not booked yet. The client knows the concierge exists but can't get in.
   const e2Contact = { name: 'Jordan Ellis', email: 'jordan.ellis@example.com', company: 'Meridian Labs', is_member: false };
@@ -59,6 +68,20 @@ export function seedEvents() {
   log('22222222-2222-4222-8222-222222222222', 'ai', 'Inquiry triaged; reply drafted', null, ago(6));
   log('22222222-2222-4222-8222-222222222222', 'coordinator', 'Reply sent to client', null, ago(6));
   log('22222222-2222-4222-8222-222222222222', 'coordinator', 'Proposal sent; client told about the planning concierge', null, ago(1));
+
+  // 2b. Booked, client not started: the reviewer can open the client link and go through the concierge from the beginning.
+  const e5Contact = { name: 'Elise Marchetti', email: 'elise.marchetti@example.com', company: 'Arden Health Partners', is_member: false };
+  const e5Inquiry = 'We would like to host our quarterly board meeting for 14 directors on Thursday, February 18: a morning meeting, a working lunch and an early dinner. Could you suggest a room?';
+  events.push({
+    id: '55555555-5555-4555-8555-555555555555', created_at: ago(5), updated_at: ago(0, 20), status: 'concierge_sent',
+    client_token: 'demo-arden-start', title: 'Arden Health Partners · Quarterly board meeting', event_type: 'corporate',
+    contact: e5Contact, inquiry_text: e5Inquiry, triage: mockTriage(e5Inquiry, e5Contact), reply_draft: null,
+    intake: null, guide: null, brief: null, beo: null,
+  });
+  log('55555555-5555-4555-8555-555555555555', 'ai', 'Inquiry triaged; reply drafted', null, ago(5));
+  log('55555555-5555-4555-8555-555555555555', 'coordinator', 'Reply sent to client', null, ago(5));
+  log('55555555-5555-4555-8555-555555555555', 'coordinator', 'Proposal sent; client told about the planning concierge', null, ago(3));
+  log('55555555-5555-4555-8555-555555555555', 'coordinator', 'Booking confirmed; client access to the planning concierge opened', null, ago(0, 20));
 
   // 3. Fresh inquiry waiting for a reply.
   const e3Contact = { name: 'James Corrigan', email: 'jcorrigan@example.com', company: 'Corrigan & Webb LLP', is_member: false };
@@ -79,7 +102,7 @@ export function seedEvents() {
     id: '44444444-4444-4444-8444-444444444444', created_at: ago(12), updated_at: ago(2), status: 'guide_shared',
     client_token: 'demo-keystone-80', title: 'Keystone Partners · Annual client dinner', event_type: 'corporate',
     contact: e4Contact, inquiry_text: e4Inquiry, reply_draft: null,
-    triage: { ...mockTriage(e4Inquiry, e4Contact), spaces: [{ space_id: 'ballroom', name: 'The Ballroom', capacity: 250, reason: 'Best fit: rounds for 80 with room for remarks.' }] },
+    triage: { ...mockTriage(e4Inquiry, e4Contact), spaces: [{ space_id: 'ballroom', name: 'The Ballroom', capacity: 275, reason: 'Best fit: rounds for 80 with room for remarks.' }] },
     intake: { submitted_at: ago(4), answers: {
       occasion: 'Annual client appreciation dinner for Keystone Partners.',
       date: 'Thursday, April 15', guests: 80, timing: 'Evening',

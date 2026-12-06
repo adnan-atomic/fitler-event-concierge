@@ -328,8 +328,8 @@ export default function ClientPortal({ token, view }) {
     } catch { window.print(); }
     setSaving(false);
   };
-  const sendPicks = async (names, guests) => {
-    await api(`/c/${token}/request`, { method: 'POST', body: { kind: 'change', body: `I'd like these add-ons priced in my proposal (for about ${guests} guests): ${names.join(', ')}.`, selections: names } });
+  const sendPicks = async (names) => {
+    await api(`/c/${token}/request`, { method: 'POST', body: { kind: 'change', body: `I'd like these extras included in my proposal: ${names.join(', ')}.`, selections: names } });
     flash('Your picks were sent to your coordinator');
   };
 
