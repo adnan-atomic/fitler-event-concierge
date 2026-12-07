@@ -120,5 +120,8 @@ export function seedEvents() {
   events.push(e4);
   booked(e4.id, 1);
 
+  // Events whose first reply has gone out keep the reply that was sent, so the Inquiry & reply tab is never empty.
+  for (const e of events) if (!e.reply_draft && e.triage?.reply_draft) e.reply_draft = e.triage.reply_draft;
+
   return { events, requests, activity };
 }
