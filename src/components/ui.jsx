@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { KB, money, priceText, spaceById, sortCourses } from '../../shared/kb.js';
 import { STAGES, stageIndex } from '../api.js';
+import { withPreview } from '../../shared/photo-previews.js';
+
+// Marks features outside Release 1 (Dhawal, Dec 5): triage and AI reply drafts, room-suggestion orbs, BEO draft, check-against-BEO.
+export function LaterTag({ dark }) {
+  return <span className={`later-tag ${dark ? 'dark' : ''}`} title="Outside Release 1">Later release</span>;
+}
 
 export function Actor({ actor }) {
   const label = { ai: 'AI', coordinator: 'CO', client: 'CL', system: 'SY' }[actor] || '?';
@@ -33,7 +39,7 @@ export function Flags({ flags, compact }) {
 }
 
 // The BEO lists every meal service (breakfast, lunch, reception, dinner), not just dinner.
-export function BeoView({ beo, changed = [] }) {
+export function BeoView({ beo, changed = [], later }) {
   if (!beo) return null;
   const hit = (k) => changed.some((c) => c.toLowerCase().includes(k));
   const items = beo.menu?.items || (beo.menu?.style ? [{ meal: 'Menu', selection: beo.menu.style }] : []);
@@ -41,7 +47,7 @@ export function BeoView({ beo, changed = [] }) {
   return (
     <div className="beo">
       <div className="beo-h">
-        <div><div className="small" style={{ textTransform: 'uppercase' }}>BEO draft · reference for Tripleseat</div><b>{beo.event_name}</b></div>
+        <div><div className="row" style={{ gap: 8 }}><div className="small" style={{ textTransform: 'uppercase' }}>BEO draft · reference for Tripleseat</div>{later && <LaterTag dark />}</div><b>{beo.event_name}</b></div>
         <span className="pill" style={{ background: 'transparent', color: '#fff', borderColor: 'rgba(255,255,255,.5)' }}>Revision {beo.revision || 1}</span>
       </div>
       <div className="beo-grid">
@@ -93,7 +99,7 @@ export function BeoView({ beo, changed = [] }) {
 
 // Client planning guide in Fitler Club's brand: the website's photo hero with a translucent navy panel,
 // Des Montilles title, deck-style specification boxes and website-style photo cards.
-export function GuideView({ guide, contactName, interactive, onSendSelections }) {
+export function GuideView({ guide, contactName, interactive, onSendSelections, draft }) {
   const [checked, setChecked] = useState({});
   const [picked, setPicked] = useState({});
   const options = (guide?.options || []).filter((o) => o.price !== undefined); // only Fitler-sourced extras
@@ -112,11 +118,16 @@ export function GuideView({ guide, contactName, interactive, onSendSelections })
     other && { img: other.photos[0], title: other.name, sub: `${other.level} · ${other.capacity.join(' · ')}`, link: 'Also in your plan' },
   ].filter(Boolean);
 
+  if (typeof document !== 'undefined' && photos[0] && !document.querySelector(`link[data-hero="${photos[0]}"]`)) {
+    const l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = photos[0]; l.setAttribute('fetchpriority', 'high'); l.dataset.hero = photos[0]; document.head.appendChild(l);
+  }
+
   return (
     <div className="guide">
-      <div className="guide-hero" style={{ backgroundImage: `url(${photos[0]})` }} role="img" aria-label={space?.name || 'Fitler Club'}>
+      <div className="guide-hero" style={{ backgroundImage: withPreview(photos[0]) }} role="img" aria-label={space?.name || 'Fitler Club'}>
         <div className="hero-panel">
-          <div className="eyebrow">Your planning guide{contactName ? ` · prepared for ${contactName}` : ''}</div>
+          {draft && <div className="draft-flag">Draft plan · not shared with the client</div>}
+          <div className="eyebrow">{draft ? 'Coordinator draft' : 'Your planning guide'}{contactName ? ` · ${draft ? 'for' : 'prepared for'} ${contactName}` : ''}</div>
           <h1>{guide.title}</h1>
           {heroSub && <div className="hero-sub">{heroSub}</div>}
           {space?.tagline && <div className="tagline">{space.tagline}</div>}
@@ -146,7 +157,7 @@ export function GuideView({ guide, contactName, interactive, onSendSelections })
         {cards.length > 0 && (
           <div className="photo-cards">
             {cards.map((c) => (
-              <div className="photo-card" key={c.title} style={{ backgroundImage: `url(${c.img})` }}>
+              <div className="photo-card" key={c.title} style={{ backgroundImage: withPreview(c.img) }}>
                 <div className="pc-text"><div className="pc-title">{c.title}</div><div className="pc-sub">{c.sub}</div><div className="pc-link">{c.link} ›</div></div>
               </div>
             ))}

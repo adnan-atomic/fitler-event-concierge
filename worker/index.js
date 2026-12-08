@@ -2,7 +2,7 @@
 // are served by Workers Assets; only /api/* reaches this code.
 import { getStore } from './store.js';
 import { triage, generateGuide, checkChange, answerFaq, resolveModel } from './ai.js';
-import { mockTriage } from './mock.js';
+import { mockTriage, draftPlan } from './mock.js';
 import { checkText, checkGuide } from '../shared/guardrails.js';
 import { mailConfig, parseRecipients, readPdf, sendGuideEmail } from './mail.js';
 import { KB } from '../shared/kb.js';
@@ -318,6 +318,11 @@ async function handle(req, env, url) {
       await store.updateEvent(e.id, { status: 'concierge_sent' });
       await store.log({ event_id: e.id, actor: 'coordinator', action: 'Booking confirmed; client access to the planning concierge opened' });
       return json({ ok: true, link: `/c/${e.client_token}` });
+    }
+    if (action === 'draft-plan' && method === 'GET') {
+      // Coordinator-only draft plan for a PDF at any stage; nothing is stored or sent to the client.
+      const out = draftPlan(e);
+      return json({ title: e.title, contact_name: e.contact?.name || '', status: e.status, basis: out.basis, guide: out.guide });
     }
     if (action === 'generate' && method === 'POST') {
       if (!e.intake) return json({ error: 'No intake yet' }, 409);

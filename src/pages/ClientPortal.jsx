@@ -66,7 +66,7 @@ function Intake({ token, data, onDone }) {
   return (
     <div className="chat">
       <div className="progress"><div style={{ width: `${Math.min(100, (i / questions.length) * 100)}%` }} /></div>
-      <div className="bubble bot">Hello{first ? ` ${first}` : ''}, and thank you for visiting Fitler Club. I'm your planning concierge. A few questions, about five minutes, and I'll put together a personalised planning guide that your coordinator will review and share with you.</div>
+      <div className="bubble bot">Hello{first ? ` ${first}` : ''}, and thank you for visiting Fitler Club. I'm your planning concierge. A few questions, about five minutes, and I'll put together a personalized planning guide that your coordinator will review and share with you.</div>
       {questions.slice(0, i).map((qq) => (
         <React.Fragment key={qq.id}>
           <div className="bubble bot">{qq.prompt}</div>
@@ -359,7 +359,7 @@ export default function ClientPortal({ token, view }) {
           <div className="chat" style={{ minHeight: 0, textAlign: 'center', padding: '44px 24px' }}>
             <div className="eyebrow">Thank you</div>
             <h1 style={{ margin: '8px 0' }}>Your guide is with your coordinator</h1>
-            <p className="muted" style={{ maxWidth: 480, margin: '0 auto' }}>We've turned your answers into a personalised planning guide. Your coordinator is reviewing it now and will share it with you shortly. In the meantime, ask the concierge anything.</p>
+            <p className="muted" style={{ maxWidth: 480, margin: '0 auto' }}>We've turned your answers into a personalized planning guide. Your coordinator is reviewing it now and will share it with you shortly. In the meantime, ask the concierge anything.</p>
           </div>
           <FaqPanel token={token} />
         </div>

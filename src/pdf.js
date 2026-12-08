@@ -20,7 +20,7 @@ async function wordmarkPng() {
   return c.toDataURL('image/png');
 }
 
-export async function buildGuidePdf(root, { title = 'Event guide', contactName = '' } = {}) {
+export async function buildGuidePdf(root, { title = 'Event guide', contactName = '', draft = false, basis = '' } = {}) {
   if (!root) throw new Error('Nothing to export');
   const logo = await wordmarkPng().catch(() => null);
   let breaks = [];
@@ -44,7 +44,8 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
       }
       const meta = doc.createElement('div');
       meta.className = 'pdf-meta';
-      meta.textContent = `Event planning guide · ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+      const today = new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+      meta.textContent = draft ? `Draft plan · not shared with the client · ${today}${basis ? ` · Based on: ${basis}` : ''}` : `Event planning guide · ${today}`;
       head.appendChild(meta);
       el.insertBefore(head, el.firstChild);
       // Wait for the copy's fonts so measurements match the final render.
@@ -116,17 +117,29 @@ export async function buildGuidePdf(root, { title = 'Event guide', contactName =
     pdf.setFillColor(240, 235, 219); // brand cream page
     pdf.rect(0, 0, pageW, pageH, 'F');
     pdf.addImage(part.toDataURL('image/jpeg', 0.86), 'JPEG', margin, margin, usableW, h / pxPerPt, undefined, 'FAST');
-    pdf.setFont('helvetica', 'normal');
+    if (draft) {
+      // Diagonal DRAFT watermark on every page.
+      pdf.saveGraphicsState();
+      pdf.setGState(new pdf.GState({ opacity: 0.13 }));
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(120);
+      pdf.setTextColor(203, 51, 37);
+      pdf.text('DRAFT', pageW / 2, pageH / 2 + 40, { align: 'center', angle: 45 });
+      pdf.restoreGraphicsState();
+    }
+    pdf.setFont('helvetica', draft ? 'bold' : 'normal');
     pdf.setFontSize(7.5);
+    pdf.setTextColor(draft ? 203 : 16, draft ? 51 : 27, draft ? 37 : 40);
+    pdf.text(draft ? 'DRAFT PLAN for coordinator use. Not shared with the client.' : 'Planning guide. Your coordinator confirms dates and pricing in your proposal and contract.', margin, pageH - 14);
+    pdf.setFont('helvetica', 'normal');
     pdf.setTextColor(16, 27, 40);
-    pdf.text('Planning guide. Your coordinator confirms dates and pricing in your proposal and contract.', margin, pageH - 14);
     pdf.text(`Fitler Club · ${i + 1} / ${pages}`, pageW - margin, pageH - 14, { align: 'right' });
   }
-  pdf.setProperties({ title: `Fitler Club · ${title}`, author: 'Fitler Club Events', subject: 'Event planning guide' });
+  pdf.setProperties({ title: `Fitler Club · ${title}${draft ? ' · DRAFT' : ''}`, author: 'Fitler Club Events', subject: draft ? 'Draft event plan (not shared with the client)' : 'Event planning guide' });
   return pdf;
 }
 
-export const pdfFilename = (title) => `fitler-club-${String(title || 'event').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'event'}-guide.pdf`;
+export const pdfFilename = (title, draft = false) => `fitler-club-${String(title || 'event').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'event'}-${draft ? 'DRAFT-plan' : 'guide'}.pdf`;
 
 export function pdfToBase64(pdf) {
   return pdf.output('datauristring').split(',')[1];

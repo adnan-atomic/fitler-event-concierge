@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { api, navigate, timeAgo, STAGES, stageIndex } from '../api.js';
 import { SAMPLE_INQUIRIES } from '../../shared/samples.js';
-import { Actor, FitPill } from '../components/ui.jsx';
+import { Actor, FitPill, LaterTag } from '../components/ui.jsx';
 
 const PipelineScene = lazy(() => import('../components/PipelineScene.jsx'));
 
@@ -25,7 +25,7 @@ function NewInquiry({ onClose, flash }) {
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
         <div className="eyebrow">Simulates a new Tripleseat lead</div>
-        <h2 style={{ margin: '4px 0 14px' }}>New inquiry</h2>
+        <div className="row" style={{ gap: 10, margin: '4px 0 14px' }}><h2 style={{ margin: 0 }}>New inquiry</h2><LaterTag /></div>
         <div className="row" style={{ marginBottom: 14 }}>
           <span className="small muted">Samples:</span>
           {SAMPLE_INQUIRIES.map((s) => <button key={s.label} className="chip" onClick={() => useSample(s)}>{s.label}</button>)}
@@ -88,6 +88,7 @@ export default function Dashboard({ flash }) {
           </div>
         </div>
         <div className="dash-art">
+          <div className="scene-tag row" style={{ gap: 6 }}><LaterTag /><span className="small" style={{ color: 'var(--slate-deep)' }}>Room-suggestion orbs</span></div>
           <Suspense fallback={<div className="pipeline3d" />}><PipelineScene events={ev} /></Suspense>
         </div>
       </section>

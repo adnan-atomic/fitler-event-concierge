@@ -1,0 +1,3 @@
+# Room photos: let browsers keep them for 6 hours so the guide's hero shows at once on repeat visits.
+/spaces/*
+  Cache-Control: public, max-age=21600

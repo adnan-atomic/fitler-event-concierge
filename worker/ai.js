@@ -7,7 +7,7 @@ import { mockTriage, mockGuide, mockChangeCheck, mockFaq, retimeMenu, withMeridi
 const KB_JSON = JSON.stringify(KB);
 
 const BASE_RULES = `You work for Fitler Club, a private members club at 24 S 24th Street, Philadelphia, with a 10,000 sq ft Event Complex, Level 2 event rooms and a 14-room hotel. You handle CORPORATE events only.
-Tone: warm, polished, personal luxury hospitality. Plain language, no hype, no emojis.
+Tone: warm, polished, personal luxury hospitality. Plain language, no hype, no emojis. Write in US English spelling (personalized, color, center, organize).
 Use ONLY facts from the knowledge base below (it comes from Fitler Club's own documents). If something is not in it (for example a lunch menu, AV list, deposit or cancellation terms), say the coordinator will confirm. Never invent menus, prices, policies or room details.
 Hard rules (these come from Fitler Club and are non-negotiable):
 ${KB.never.map((r) => `- ${r}`).join('\n')}

@@ -453,3 +453,25 @@ export function mockFaq(question = '') {
   if (f) return { answer: f.a, answered: true, source: `FAQ: ${f.q}` };
   return { answer: "That's a great question for your coordinator. I've passed it along so they can answer you personally.", answered: false };
 }
+
+// Draft plan for coordinators at any stage. Uses the current guide when there is one; before the client
+// has answered, it builds a plan from the inquiry (format, guests, date, suggested room). Never shared.
+export function draftPlan(event) {
+  if (event.guide) return { guide: event.guide, basis: event.status === 'guide_shared' ? 'Shared guide' : 'Guide in review (not yet shared)' };
+  const x = event.triage?.extracted || {};
+  const text = String(event.inquiry_text || '').toLowerCase();
+  const dinner = /dinner|plated/.test(text);
+  const format = x.format === 'meeting' ? ['Meeting / workshop', ...(dinner ? ['Seated dinner'] : [])]
+    : x.format === 'seated dinner' ? ['Seated dinner'] : ['Cocktail reception', ...(/remarks|presentation|speech/.test(text) ? ['Presentations or keynote'] : [])];
+  const what = (event.title || '').split(' · ')[1] || 'Event';
+  const answers = {
+    occasion: `${what} for ${event.contact?.company || 'the client'}.`,
+    date: x.date || '', guests: x.guests || '',
+    timing: x.format === 'meeting' ? (dinner ? 'Full day' : 'Breakfast / morning') : 'Evening',
+    format,
+    fnb: x.format === 'reception' ? "Passed hors d'oeuvres & stations" : dinner || x.format === 'seated dinner' ? 'Plated dinner' : 'Continental breakfast',
+    bar: x.format === 'meeting' && !dinner ? 'No bar' : 'Deluxe hosted bar',
+  };
+  const plan = mockGuide({ ...event, intake: { answers } });
+  return { guide: { ...plan.guide, intro: 'Draft plan from the inquiry, before the client has completed the concierge. Rooms, menus and timings are suggestions for discussion.' }, basis: 'Inquiry only (client has not completed the concierge)' };
+}

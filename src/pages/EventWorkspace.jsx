@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
 import { api, navigate, timeAgo } from '../api.js';
 import { checkText, checkGuide } from '../../shared/guardrails.js';
 import { SAMPLE_CHANGE_EMAIL } from '../../shared/samples.js';
-import { Actor, FitPill, Stepper, Flags, BeoView, GuideView } from '../components/ui.jsx';
+import { Actor, FitPill, Stepper, Flags, BeoView, GuideView, LaterTag } from '../components/ui.jsx';
 
 const lines = (arr) => (arr || []).join('\n');
 const unlines = (s) => s.split('\n').map((x) => x.trim()).filter(Boolean);
@@ -53,12 +54,12 @@ function InquiryTab({ e, reload, flash }) {
           </div>
         </div>
         <div className="card">
-          <div className="spread"><h3>Is it worth pursuing?</h3>{t.fit && <FitPill fit={t.fit} />}</div>
+          <div className="spread"><div className="row" style={{ gap: 8 }}><h3>Is it worth pursuing?</h3><LaterTag /></div>{t.fit && <FitPill fit={t.fit} />}</div>
           {(t.signals || []).map((s, i) => <div className="signal" key={i}><span className={`dot ${s.tone}`} style={{ marginTop: 7 }} /><div><b>{s.label}</b> {s.value}</div></div>)}
           <p className="small muted" style={{ marginBottom: 0 }}>Uses your criteria: space availability, the minimum, membership and lead time. You make the call.</p>
         </div>
         <div className="card">
-          <h3>Suggested spaces</h3>
+          <div className="row" style={{ gap: 8, marginBottom: 12 }}><h3 style={{ margin: 0 }}>Suggested spaces</h3><LaterTag /></div>
           {(t.spaces || []).map((s, i) => (
             <div key={i} className="signal"><span className="pill brass" style={{ minWidth: 26, justifyContent: 'center' }}>{i + 1}</span><div><b style={{ minWidth: 0 }}>{s.name}</b> <span className="muted">· up to {s.capacity}</span><div className="small muted">{s.reason}</div></div></div>
           ))}
@@ -71,6 +72,7 @@ function InquiryTab({ e, reload, flash }) {
           <div className="spread">
             <h3>Personal reply</h3>
             <div className="row" style={{ gap: 8 }}>
+              <LaterTag />
               <span className="pill brass">AI draft, your voice</span>
               {e.status === 'inquiry' && <button className="btn ghost sm" onClick={retriage} disabled={!!busy}>{busy === 'triage' ? <span className="spinner dark" /> : 'Redraft'}</button>}
             </div>
@@ -200,6 +202,31 @@ function GuideTab({ e, reload, flash }) {
   );
 }
 
+// Coordinators can download a draft plan PDF at any stage. It is marked DRAFT on every page and is never shared.
+function DraftPdfButton({ e, flash }) {
+  const [busy, setBusy] = useState(false);
+  const make = async () => {
+    if (busy) return;
+    setBusy(true);
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-12000px;top:0;width:1100px;background:#F0EBDB;';
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      const plan = await api(`/events/${e.id}/draft-plan`);
+      root.render(<GuideView guide={plan.guide} contactName={plan.contact_name} draft />);
+      await new Promise((r) => setTimeout(r, 400));
+      try { await document.fonts.ready; } catch {}
+      const { buildGuidePdf, pdfFilename } = await import('../pdf.js');
+      const pdf = await buildGuidePdf(host.firstElementChild, { title: plan.title, contactName: plan.contact_name, draft: true, basis: plan.basis });
+      pdf.save(pdfFilename(plan.title, true));
+      flash('Draft plan PDF downloaded (marked DRAFT, not shared with the client)');
+    } catch (err) { flash(err.message || 'Could not create the draft PDF'); }
+    finally { root.unmount(); host.remove(); setBusy(false); }
+  };
+  return <button className="btn ghost sm" onClick={make} disabled={busy} title="A draft of the plan as it stands, for internal use">{busy ? <><span className="spinner dark" /> Preparing draft…</> : 'Draft plan PDF'}</button>;
+}
+
 function BriefTab({ e, reload, flash }) {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
@@ -228,7 +255,7 @@ function BriefTab({ e, reload, flash }) {
           <dl className="kv">{rows.filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => <React.Fragment key={k}><dt>{k}</dt><dd>{String(v)}</dd></React.Fragment>)}</dl>
         </div>
         <div className="card">
-          <h3>Check a client message against the BEO</h3>
+          <div className="row" style={{ gap: 8, marginBottom: 12 }}><h3 style={{ margin: 0 }}>Check a client message against the BEO</h3><LaterTag /></div>
           <p className="small muted" style={{ marginTop: 0 }}>Paste an email or call note. AI flags anything that differs from the BEO and routes it to the right team.</p>
           <textarea className="input" rows={5} value={msg} onChange={(ev) => setMsg(ev.target.value)} placeholder="Paste the client's latest email…" />
           <div className="spread" style={{ marginTop: 10 }}>
@@ -238,7 +265,7 @@ function BriefTab({ e, reload, flash }) {
           {result && <div style={{ marginTop: 14 }}><Mismatches analysis={result.analysis} /><button className="btn sm" style={{ marginTop: 10 }} onClick={apply} disabled={applying || !result.analysis?.mismatches?.length}>{applying ? <><span className="spinner" /> Confirming…</> : 'Confirm change'}</button></div>}
         </div>
       </div>
-      <div><BeoView beo={e.beo} changed={e.beo?.revision > 1 ? (e.beo.changed || []) : []} /></div>
+      <div><BeoView later beo={e.beo} changed={e.beo?.revision > 1 ? (e.beo.changed || []) : []} /></div>
     </div>
   );
 }
@@ -390,6 +417,7 @@ export default function EventWorkspace({ id, flash }) {
           <h1>{e.title}</h1>
           <div className="muted" style={{ marginTop: 4 }}>{e.contact?.name}{e.contact?.company ? ` · ${e.contact.company}` : ''}{e.contact?.email ? ` · ${e.contact.email}` : ''} {e.contact?.is_member && <span className="pill good" style={{ marginLeft: 6 }}>Member</span>}</div>
         </div>
+        <DraftPdfButton e={e} flash={flash} />
       </div>
       <Stepper status={e.status} />
       <div className="tabs">{tabs.map(([k, l]) => <button key={k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</div>
