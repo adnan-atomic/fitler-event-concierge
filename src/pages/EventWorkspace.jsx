@@ -144,7 +144,7 @@ function GuideTab({ e, reload, flash }) {
     try {
       await api(`/events/${e.id}/approve`, { method: 'POST', body: { guide: g, override_note: flags.length ? override : undefined } });
       flash('Guide approved and shared with the client'); reload();
-    } catch (err) { flash(err.status === 409 ? 'Blocked by guardrails' : err.message); } finally { setBusy(''); }
+    } catch (err) { flash(err.data?.flags ? 'Blocked by guardrails' : err.message); } finally { setBusy(''); }
   };
   const regen = async () => { setBusy('regen'); try { const r = await api(`/events/${e.id}/generate`, { method: 'POST' }); flash(`Redrafted (${r.engine})`); reload(); } catch (err) { flash(err.message); } finally { setBusy(''); } };
   const shared = e.status === 'guide_shared';
@@ -236,7 +236,7 @@ function BriefTab({ e, reload, flash }) {
   const b = e.brief;
   // Briefing fields come from the same plan as the BEO (space, setup, meals, parking match exactly).
   const rows = [['Event type', b.event_type], ['Guest count', b.guest_count], ['Date', b.date_window], ['Space', b.space || b.space_preference], ['Setup', b.setup], ['Meals', b.meals || b.fnb_direction], ['Bar', b.bar], ['Dietary', b.dietary],
-    ['AV needs', b.av_needs], ['Timeline', b.timeline], ['Guest arrival (client)', b.guest_arrival], ['Parking', b.parking], ['Approvers', b.approvers], ['Budget', b.budget], ['Open questions', b.open_questions], ['Client notes', b.client_notes]].filter(([, v]) => v !== undefined && v !== '');
+    ['AV needs', b.av_needs], ['Extras requested', b.extras], ['Timeline', b.timeline], ['Guest arrival (client)', b.guest_arrival], ['Parking', b.parking], ['Approvers', b.approvers], ['Budget', b.budget], ['Open questions', b.open_questions], ['Client notes', b.client_notes]].filter(([, v]) => v !== undefined && v !== '');
   const check = async () => {
     setBusy(true);
     try { const r = await api(`/events/${e.id}/check-change`, { method: 'POST', body: { message: msg } }); setResult(r.request); reload(true); }
@@ -303,7 +303,7 @@ function ChangeLog({ e, changes, busyId, onConfirm }) {
   return (
     <div className="card">
       <div className="spread">
-        <div><h3 style={{ marginBottom: 2 }}>Change log</h3><div className="small muted">Every change a client asks for, with the before and after. Nothing is final for the client until you confirm it.</div></div>
+        <div><h3 style={{ marginBottom: 2 }}>Change log</h3><div className="small muted">Every module selection and change a client sends, with the before and after. Nothing is final for the client until you confirm it.</div></div>
         <a className="btn ghost sm" href={`/c/${e.client_token}/changes`} target="_blank" rel="noreferrer">Client change page ↗</a>
       </div>
       {rows.length === 0 ? <p className="muted" style={{ marginBottom: 0 }}>No changes requested yet.</p> : (
@@ -312,7 +312,7 @@ function ChangeLog({ e, changes, busyId, onConfirm }) {
             <thead><tr><th>What changed</th><th>Before</th><th>After</th><th>Requested by</th><th>When</th><th>Status</th></tr></thead>
             <tbody>{rows.map(({ r, m, first, span }, i) => (
               <tr key={i} className={first ? 'group-start' : ''}>
-                <td><b>{fieldLabel(m.field)}</b>{m.note && <div className="small muted">{m.note}</div>}</td>
+                <td>{first && r.analysis?.module_title && <div className="eyebrow" style={{ display: 'flex', fontSize: 10, marginBottom: 6 }}>Module · {r.analysis.module_title}</div>}<b>{fieldLabel(m.field)}</b>{m.note && <div className="small muted">{m.note}</div>}</td>
                 <td className="muted">{m.field === 'AV' ? '—' : m.current}</td>
                 <td><b>{m.field === 'AV' ? m.requested.replace(/^Add /, '+ ') : m.requested}</b></td>
                 {first && <td rowSpan={span}>{r.analysis?.requested_by || (r.source === 'client_portal' ? e.contact?.name || 'Client' : 'Coordinator (pasted email)')}<div className="small muted">{r.source === 'client_portal' ? 'Client' : 'From an email'}</div></td>}

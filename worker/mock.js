@@ -2,6 +2,7 @@
 // It also builds the single event PLAN that the guide, the internal briefing and the BEO all
 // read from, so room setup, menus and parking can never disagree between them.
 import { KB, money, priceText, spaceById, minimumFor } from '../shared/kb.js';
+import { setupWithLayout } from '../shared/modules.js';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const MONTH_RE = /\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s*(\d{4}))?/i;
@@ -272,13 +273,15 @@ export function mockGuide(event, coordinator = 'the Fitler Club Events Team') {
   const date = parseDate(a.date || event.triage?.extracted?.date || '');
   const meals = mealsFor(a, date?.month);
   const hasDinner = meals.some((m) => m.meal === 'Dinner');
-  const triSpaces = event.triage?.spaces?.filter((s) => spaceById(s.space_id)) || [];
+  const chosen = spaceById(a.space_id);
+  const triSpaces = [...(chosen ? [{ space_id: chosen.id, name: chosen.name, capacity: chosen.caps.max, reason: 'Chosen by the client' }] : []), ...(event.triage?.spaces?.filter((s) => spaceById(s.space_id) && s.space_id !== chosen?.id) || [])];
   const spaces = triSpaces.length ? triSpaces : suggestSpaces(guests, format, hasDinner);
   const space = spaceById(spaces[0].space_id) || spaceById('ballroom');
   const hostsDinner = (s) => s && s.functions.some((f) => /dinner/i.test(f)) && (s.caps.seated ?? s.caps.max) >= guests;
   const dinnerSpace = !hasDinner ? null : hostsDinner(space) ? space
     : spaceById(spaces.find((x) => /^For the dinner/.test(x.reason || ''))?.space_id) || suggestSpaces(guests, 'seated dinner').map((x) => spaceById(x.space_id)).find(hostsDinner) || spaceById('ballroom');
-  const setup = setupFor(space, format, hasDinner, dinnerSpace || space);
+  const autoSetup = setupFor(space, format, hasDinner, dinnerSpace || space);
+  const setup = setupWithLayout(autoSetup, a.layout);
   const bar = barFor(a, fullDay ? 2 : 3);
   const AV_MATCH = { screen: /screen|projector/i, mics: /micro/i, podium: /podium/i, stream: /livestream|hybrid/i, tech: /technician/i };
   const avItems = KB.av.filter((v) => asArr(a.av).some((x) => AV_MATCH[v.id]?.test(x)));
@@ -362,7 +365,7 @@ export function mockGuide(event, coordinator = 'the Fitler Club Events Team') {
     event_name: event.title || 'Event', date: a.date || 'TBC', guest_count: guests, space: space.name, ...(dinnerSpace && dinnerSpace.id !== space.id ? { dinner_space: dinnerSpace.name } : {}), setup,
     start_time: timeline[0]?.time ? withMeridiem(timeline[0].time, evening) : 'TBC',
     timeline,
-    menu: beoMenu(meals, timeline),
+    menu: beoMenu(meals, timeline, a.courses && Object.keys(a.courses).length ? a.courses : undefined),
     dietary: dietCounts, bar: bar ? `${bar.name}, ${bar.hours} hours` : 'No bar', av: avItems.map((v) => v.name),
     parking, notes: a.anything ? yours(a.anything) : '',
   };
@@ -370,7 +373,7 @@ export function mockGuide(event, coordinator = 'the Fitler Club Events Team') {
     event_type: 'corporate', guest_count: guests, date_window: a.date || 'Not stated', space: space.name, setup,
     meals: beo.menu.items.map((m) => `${m.meal}: ${m.selection}`).join('; '), bar: beo.bar,
     dietary: diet.length ? `${diet.join(', ')}${a.dietary_detail ? ` (${a.dietary_detail})` : ''}` : 'None noted',
-    av_needs: beo.av.join(', ') || 'None', timeline: run.join(' | '),
+    av_needs: beo.av.join(', ') || 'None', ...(asArr(a.extras).length ? { extras: asArr(a.extras).join(', ') } : {}), timeline: run.join(' | '),
     guest_arrival: a.arrival || 'Not stated', parking,
     approvers: a.approvers ? clients(a.approvers) : 'Not stated', budget: a.budget || 'Not stated', client_notes: a.anything ? clients(a.anything) : '',
     open_questions: list([!a.date ? 'Date options' : null, meals.some((m) => m.price == null) ? 'Lunch menu' : null, 'Final dietary counts']).join('; '),
@@ -458,6 +461,12 @@ export function mockFaq(question = '') {
 // has answered, it builds a plan from the inquiry (format, guests, date, suggested room). Never shared.
 export function draftPlan(event) {
   if (event.guide) return { guide: event.guide, basis: event.status === 'guide_shared' ? 'Shared guide' : 'Guide in review (not yet shared)' };
+  const sent = Object.entries(event.intake?.modules || {}).filter(([, m]) => m?.pending || m?.confirmed);
+  if (sent.length) {
+    const merged = Object.assign({}, ...sent.map(([, m]) => m.confirmed || {}), ...sent.map(([, m]) => m.pending || {}));
+    const plan = mockGuide({ ...event, intake: { answers: merged } });
+    return { guide: { ...plan.guide, intro: 'Draft plan from the modules the client has sent so far. Selections not yet confirmed are included for discussion.' }, basis: `Client modules sent so far (${sent.length} of 4)` };
+  }
   const x = event.triage?.extracted || {};
   const text = String(event.inquiry_text || '').toLowerCase();
   const dinner = /dinner|plated/.test(text);

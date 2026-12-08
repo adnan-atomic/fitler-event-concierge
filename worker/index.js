@@ -6,6 +6,7 @@ import { mockTriage, draftPlan } from './mock.js';
 import { checkText, checkGuide } from '../shared/guardrails.js';
 import { mailConfig, parseRecipients, readPdf, sendGuideEmail } from './mail.js';
 import { KB } from '../shared/kb.js';
+import { MODULES, moduleById, moduleOfField, valuesFromEvent, answersFromModules, diffModule, missingFields, setupWithLayout } from '../shared/modules.js';
 
 // Who confirms changes in the demo (no logins yet). Set COORDINATOR_PERSON in Cloudflare to change it.
 const coordinatorPerson = (env) => env.COORDINATOR_PERSON || 'Sam Rivera, Events coordinator';
@@ -34,6 +35,67 @@ async function faqProbe(env) {
   return true;
 }
 
+// The four guided modules as the client sees them. Confirmed values only ever come from the coordinator;
+// anything sent but not yet confirmed is returned separately as pending.
+function modulesView(e, requests = []) {
+  const st = e.intake?.modules || null;
+  const planned = e.intake?.answers ? valuesFromEvent(e) : null; // events planned before modules, and the BEO once it exists
+  const open = requests.filter((r) => r.status === 'open' && r.analysis?.structured);
+  return MODULES.map((m) => {
+    const s = st?.[m.id] || {};
+    let confirmed = s.confirmed || (!st && planned ? planned[m.id] : null);
+    if (confirmed && planned && e.beo) {
+      // The BEO is the source of truth for guests, courses and AV once the coordinator has confirmed them.
+      if (m.id === 'space') confirmed = { ...confirmed, guests: planned.space.guests };
+      if (m.id === 'menus') confirmed = { ...confirmed, courses: planned.menus.courses };
+      if (m.id === 'enhancements') confirmed = { ...confirmed, av: planned.enhancements.av };
+    }
+    const rows = open.flatMap((r) => (r.analysis.module ? (r.analysis.module === m.id ? r.analysis.mismatches || [] : []) : (r.analysis.mismatches || []).filter((x) => moduleOfField(x.field) === m.id)));
+    return {
+      id: m.id, title: m.title,
+      status: rows.length ? 'pending' : confirmed ? 'confirmed' : 'not_started',
+      confirmed: confirmed || null,
+      pending: s.pending || null,
+      pending_rows: rows.map((x) => ({ field: x.field, before: x.current, after: x.requested })),
+      confirmed_at: s.confirmed_at || null, confirmed_by: s.confirmed_by || null,
+    };
+  });
+}
+
+// Apply a confirmed module to the coordinator's BEO draft (guests, layout, courses, AV).
+function applyModuleToBeo(beo, moduleId, v = {}) {
+  const next = structuredClone(beo || {});
+  const changed = [];
+  if (moduleId === 'space') {
+    if (Number(v.guests) && Number(v.guests) !== Number(next.guest_count)) { next.guest_count = Number(v.guests); changed.push('Guest count'); }
+    if (v.layout && !String(next.setup || '').startsWith(v.layout)) { next.setup = setupWithLayout(next.setup, v.layout); changed.push('Room setup'); }
+  }
+  if (moduleId === 'menus' && v.courses && Object.keys(v.courses).length) { next.menu = { ...(next.menu || {}), courses: { ...(next.menu?.courses || {}), ...v.courses } }; changed.push('Menu'); }
+  if (moduleId === 'enhancements' && Array.isArray(v.av)) { next.av = v.av; changed.push('AV'); }
+  next.changed = changed;
+  next.revision = (next.revision || 1) + 1;
+  next.revised_at = new Date().toISOString();
+  return next;
+}
+
+// Keep only known module fields and values from Fitler Club's own option lists.
+function cleanModule(moduleId, raw = {}) {
+  const m = moduleById(moduleId);
+  const out = {};
+  for (const f of m.fields) {
+    const v = raw[f.key];
+    if (f.type === 'number') out[f.key] = Number.isFinite(Number(v)) && Number(v) > 0 ? Math.min(2000, Math.round(Number(v))) : '';
+    else if (f.type === 'multi') out[f.key] = [].concat(v || []).map(String).filter((x) => f.options.includes(x));
+    else if (f.type === 'extras') out[f.key] = [].concat(v || []).map(String).filter((x) => KB.addons.some((a) => a.name === x));
+    else if (f.type === 'chips') out[f.key] = f.options.includes(v) ? v : '';
+    else if (f.type === 'room') out[f.key] = KB.spaces.some((s) => s.id === v) ? v : '';
+    else if (f.type === 'courses') out[f.key] = Object.fromEntries(Object.entries(v || {}).filter(([c, x]) => (KB.courses[c] || []).includes(x)));
+    else out[f.key] = String(v ?? '').trim().slice(0, f.type === 'longtext' ? 1500 : 200);
+  }
+  if (out.fnb !== 'Plated dinner') delete out.courses;
+  return out;
+}
+
 function clientView(e, requests) {
   return {
     title: e.title, event_type: e.event_type, status: e.status,
@@ -47,6 +109,8 @@ function clientView(e, requests) {
       courses: e.beo.menu?.courses || null, av: e.beo.av || [],
     } : null,
     change_options: { courses: KB.courses, av: KB.av.map((a) => a.name) },
+    modules: BOOKED.includes(e.status) ? modulesView(e, requests) : null,
+    suggested_space: e.guide?.space?.id || e.triage?.spaces?.[0]?.space_id || null,
     requests: requests.filter((r) => r.source === 'client_portal').map((r) => ({
       id: r.id, kind: r.kind, body: r.body, created_at: r.created_at, status: r.status, answer: r.analysis?.answer || null, applied: !!r.analysis?.applied_at,
       structured: !!r.analysis?.structured,
@@ -148,6 +212,46 @@ async function handle(req, env, url) {
     const ownDomain = own.split('@')[1] || '';
     if (!action && method === 'GET') return json({ ...clientView(e, await store.listRequests(e.id)), email_enabled: mailConfig(env).enabled, contact_email: own, colleague_domain: ownDomain && !FREEMAIL.test(ownDomain) ? ownDomain : null });
 
+    if (action === 'module' && method === 'POST') {
+      // The client sends one module to the coordinator. Every selection and change goes to the change log as pending.
+      const mod = moduleById(body.module);
+      if (!mod) return json({ error: 'Unknown module' }, 400);
+      const values = cleanModule(mod.id, body.values);
+      const missing = missingFields(mod.id, values);
+      if (missing.length) return json({ error: `Please add: ${missing.join(', ')}` }, 400);
+      const reqs = await store.listRequests(e.id);
+      const view = modulesView(e, reqs).find((m) => m.id === mod.id);
+      const rows = diffModule(mod.id, view.confirmed || {}, values);
+      if (!rows.length) return json({ error: 'Nothing has changed yet. Adjust a selection, then send.' }, 400);
+      const now = new Date().toISOString();
+      for (const r of reqs.filter((x) => x.status === 'open' && x.analysis?.module === mod.id)) {
+        await store.updateRequest(r.id, { status: 'resolved', analysis: { ...(r.analysis || {}), superseded_at: now } });
+      }
+      const first = !view.confirmed;
+      const who = e.contact?.name || 'Client';
+      const id = uuid();
+      await store.insertRequest({ id, event_id: e.id, created_at: now, kind: 'change', source: 'client_portal', status: 'open',
+        body: `${mod.title}: ${rows.map((x) => `${x.field}: ${first ? x.requested : `${x.current} → ${x.requested}`}`).join('; ')}`,
+        analysis: { structured: true, module: mod.id, module_title: mod.title, first_selection: first, requested_by: who,
+          summary: `${mod.title}: ${rows.length} ${first ? 'selection' : 'change'}${rows.length > 1 ? 's' : ''}`,
+          mismatches: rows.map((x) => ({ ...x, departments: [], severity: 'medium', note: first ? 'New selection' : '' })), values } });
+      const modules = { ...(e.intake?.modules || {}), [mod.id]: { ...(e.intake?.modules?.[mod.id] || {}), pending: values, submitted_at: now, request_id: id } };
+      let intake = { ...(e.intake || {}), modules };
+      await store.updateEvent(e.id, { intake });
+      await store.log({ event_id: e.id, actor: 'client', action: `${who} sent ${mod.title} (${rows.length} ${first ? 'selection' : 'change'}${rows.length > 1 ? 's' : ''}) for the coordinator to confirm` });
+      let drafted = false;
+      if (e.status === 'concierge_sent' && MODULES.every((m) => modules[m.id]?.pending || modules[m.id]?.confirmed)) {
+        // All four modules sent: draft the planning guide, brief and BEO for the coordinator to review.
+        const vals = Object.fromEntries(MODULES.map((m) => [m.id, modules[m.id].pending || modules[m.id].confirmed]));
+        intake = { ...intake, answers: answersFromModules(vals), submitted_at: now };
+        await store.updateEvent(e.id, { intake, status: 'intake_complete' });
+        const gen = await generateGuide(env, { ...e, intake });
+        await store.updateEvent(e.id, { ...gen.result, status: 'in_review' });
+        await store.log({ event_id: e.id, actor: 'ai', action: 'All four modules sent: planning guide, brief and BEO drafted for coordinator review', detail: { engine: gen.engine, ms: gen.ms } });
+        drafted = true;
+      }
+      return json({ ok: true, changes: rows.length, drafted });
+    }
     if (action === 'intake' && method === 'POST') {
       if (e.status !== 'concierge_sent') return json({ error: 'Intake already submitted' }, 409);
       const intake = { answers: body.answers || {}, submitted_at: new Date().toISOString() };
@@ -332,6 +436,8 @@ async function handle(req, env, url) {
       return json({ ok: true, engine: gen.engine });
     }
     if (action === 'approve' && method === 'POST') {
+      const pendingModules = (await store.listRequests(e.id)).filter((r) => r.status === 'open' && r.analysis?.module);
+      if (pendingModules.length) return json({ error: `Confirm the client's module selections in the change log first (${pendingModules.map((r) => r.analysis.module_title).join(', ')}). Nothing is shown to the client as confirmed until you do.` }, 409);
       const guide = body.guide || e.guide;
       const flags = checkGuide(guide);
       if (flags.length && !body.override_note) return json({ error: 'Guardrail flags', flags }, 409);
@@ -359,6 +465,22 @@ async function handle(req, env, url) {
     if (action === 'apply') {
       if (r.status !== 'open' || r.analysis?.applied_at) return json({ error: 'These changes are already confirmed' }, 409);
       const e = await store.getEvent(r.event_id);
+      if (r.analysis?.module) {
+        // Coordinator confirms a module: its selections become confirmed for the client, and the BEO draft follows.
+        const by = coordinatorPerson(env); const now = new Date().toISOString();
+        const mid = r.analysis.module; const v = r.analysis.values || {};
+        const cur = e.intake?.modules?.[mid] || {};
+        const modules = { ...(e.intake?.modules || {}), [mid]: { ...cur, confirmed: v, pending: cur.request_id === r.id ? null : cur.pending, confirmed_at: now, confirmed_by: by } };
+        const upd = { intake: { ...(e.intake || {}), modules, ...(e.intake?.answers ? { answers: { ...e.intake.answers, ...v } } : {}) } };
+        if (e.beo) {
+          upd.beo = applyModuleToBeo(e.beo, mid, v);
+          if (mid === 'space' && Number(v.guests) && e.guide && Number(v.guests) !== Number(e.beo.guest_count)) upd.guide = syncGuideGuests(e.guide, Number(e.beo.guest_count), Number(v.guests));
+        }
+        await store.updateEvent(e.id, upd);
+        await store.updateRequest(r.id, { status: 'resolved', analysis: { ...(r.analysis || {}), applied_at: now, applied_by: by } });
+        await store.log({ event_id: e.id, actor: 'coordinator', action: `${by} confirmed ${r.analysis.module_title} (${r.analysis.mismatches?.length || 0} selection(s))${upd.beo ? ` · BEO draft revision ${upd.beo.revision} (team updates Tripleseat)` : ''}` });
+        return json({ ok: true, beo: upd.beo || e.beo });
+      }
       const beo = applyToBeo(e.beo, r.analysis?.mismatches);
       const gc = (r.analysis?.mismatches || []).find((m) => m.field === 'Guest count' && /^\d+$/.test(String(m.requested)));
       const from = Number((String(gc?.current || e.beo?.guest_count || '').match(/\d+/) || [])[0]) || null;

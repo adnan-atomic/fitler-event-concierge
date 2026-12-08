@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
-import { intakeQuestions } from '../../shared/intake.js';
 import { KB, sortCourses } from '../../shared/kb.js';
 import { GuideView } from '../components/ui.jsx';
 import { Mark } from '../components/Mark.jsx';
+import Modules from '../components/Modules.jsx';
 
 function FaqPanel({ token }) {
   const [q, setQ] = useState('');
@@ -36,80 +36,6 @@ function FaqPanel({ token }) {
       </form>
       <p className="small muted" style={{ marginBottom: 0 }}>Your coordinator confirms dates, pricing and anything specific to your event.</p>
     </aside>
-  );
-}
-
-function Intake({ token, data, onDone }) {
-  const questions = intakeQuestions();
-  const [i, setI] = useState(0);
-  const [answers, setAnswers] = useState({});
-  const [draft, setDraft] = useState('');
-  const [multi, setMulti] = useState([]);
-  const [submitting, setSubmitting] = useState(false);
-  const end = useRef(null);
-  const first = (data.contact?.name || '').split(' ')[0];
-  useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [i, submitting]);
-
-  const q = questions[i];
-  const commit = (val) => {
-    setAnswers((a) => ({ ...a, [q.id]: val }));
-    setDraft(''); setMulti([]);
-    setI((n) => n + 1);
-  };
-  const fmt = (v) => (Array.isArray(v) ? v.join(', ') : String(v ?? ''));
-  const submit = async () => {
-    setSubmitting(true);
-    try { await api(`/c/${token}/intake`, { method: 'POST', body: { answers } }); onDone(); }
-    catch (e) { alert(e.message); setSubmitting(false); }
-  };
-
-  return (
-    <div className="chat">
-      <div className="progress"><div style={{ width: `${Math.min(100, (i / questions.length) * 100)}%` }} /></div>
-      <div className="bubble bot">Hello{first ? ` ${first}` : ''}, and thank you for visiting Fitler Club. I'm your planning concierge. A few questions, about five minutes, and I'll put together a personalized planning guide that your coordinator will review and share with you.</div>
-      {questions.slice(0, i).map((qq) => (
-        <React.Fragment key={qq.id}>
-          <div className="bubble bot">{qq.prompt}</div>
-          <div className="bubble me">{fmt(answers[qq.id]) || <i>Skipped</i>}</div>
-        </React.Fragment>
-      ))}
-      {q && (
-        <>
-          <div className="bubble bot">{q.prompt}{q.note && <span className="note">{q.note}</span>}</div>
-          <div className="answer-area">
-            {q.type === 'chips' && <div className="row" style={{ gap: 8 }}>{q.options.map((o) => <button key={o} className="chip" onClick={() => commit(o)}>{o}</button>)}</div>}
-            {q.type === 'multi' && (
-              <>
-                <div className="row" style={{ gap: 8 }}>{q.options.map((o) => <button key={o} className={`chip ${multi.includes(o) ? 'on' : ''}`} onClick={() => setMulti((m) => (m.includes(o) ? m.filter((x) => x !== o) : [...m, o]))}>{o}</button>)}</div>
-                <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end' }}><button className="btn sm" disabled={!multi.length} onClick={() => commit(multi)}>Continue</button></div>
-              </>
-            )}
-            {['text', 'number', 'longtext'].includes(q.type) && (
-              <form onSubmit={(e) => { e.preventDefault(); if (draft.trim() || q.optional) commit(q.type === 'number' ? Number(draft) || draft : draft.trim()); }}>
-                {q.type === 'longtext'
-                  ? <textarea className="input" rows={3} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={q.placeholder} autoFocus />
-                  : <input className="input" type={q.type === 'number' ? 'number' : 'text'} inputMode={q.type === 'number' ? 'numeric' : undefined} value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={q.placeholder} autoFocus />}
-                <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end' }}>
-                  {q.optional && <button type="button" className="btn ghost sm" onClick={() => commit('')}>Skip</button>}
-                  <button className="btn sm" disabled={!draft.trim()}>Continue</button>
-                </div>
-              </form>
-            )}
-            {q.optional && q.type === 'chips' && <div className="row" style={{ marginTop: 8, justifyContent: 'flex-end' }}><button className="btn ghost sm" onClick={() => commit('')}>Skip</button></div>}
-          </div>
-        </>
-      )}
-      {!q && (
-        <>
-          <div className="bubble bot">Thank you, that's everything I need. Shall I send this to your coordinator to prepare your guide?</div>
-          <div className="answer-area row" style={{ justifyContent: 'space-between' }}>
-            <button className="btn ghost sm" onClick={() => setI(questions.length - 1)} disabled={submitting}>Change my last answer</button>
-            <button className="btn brass" onClick={submit} disabled={submitting}>{submitting ? <><span className="spinner" /> Preparing your guide…</> : 'Send to my coordinator'}</button>
-          </div>
-        </>
-      )}
-      <div ref={end} />
-    </div>
   );
 }
 
@@ -348,18 +274,21 @@ export default function ClientPortal({ token, view }) {
       {header}
       {!(view !== 'changes' && data.status === 'guide_shared' && data.guide) && band}
       {notYet && <div className="client-wrap single"><div className="locked"><h1>Your planning space</h1><p className="lead">It opens as soon as your event is booked.</p></div></div>}
-      {data.status === 'concierge_sent' && (
+      {data.status === 'concierge_sent' && data.modules && (
         <div className="client-wrap">
-          <Intake token={token} data={data} onDone={load} />
+          <Modules token={token} data={data} onSaved={load} welcome />
           <FaqPanel token={token} />
         </div>
       )}
       {inReview && (
         <div className="client-wrap">
+          <div className="stack">
           <div className="chat" style={{ minHeight: 0, textAlign: 'center', padding: '44px 24px' }}>
             <div className="eyebrow">Thank you</div>
             <h1 style={{ margin: '8px 0' }}>Your guide is with your coordinator</h1>
             <p className="muted" style={{ maxWidth: 480, margin: '0 auto' }}>We've turned your answers into a personalized planning guide. Your coordinator is reviewing it now and will share it with you shortly. In the meantime, ask the concierge anything.</p>
+          </div>
+          {data.modules && <Modules token={token} data={data} onSaved={load} />}
           </div>
           <FaqPanel token={token} />
         </div>
@@ -370,6 +299,7 @@ export default function ClientPortal({ token, view }) {
           <div ref={guideRef}><GuideView guide={data.guide} contactName={data.contact?.name} interactive onSendSelections={sendPicks} /></div>
           <div className="client-wrap">
             <div className="stack">
+              {data.modules && <Modules token={token} data={data} onSaved={load} />}
               {data.requests.length > 0 && (
                 <div className="gsec no-print">
                   <h3>Your questions & requests</h3>
