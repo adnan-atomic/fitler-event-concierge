@@ -29,6 +29,8 @@ export default function Modules({ token, data, onSaved, welcome }) {
   const go = (i) => { setActive(i); setMsg(null); setEditing(view[i]?.status === 'not_started'); };
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const missing = missingFields(def.id, form);
+  // Sending the last unsent module drafts the planning guide (about 20 seconds), so say so while it works (Dhawal, Dec 9).
+  const lastToSend = data.status === 'concierge_sent' && view.every((m, i) => i === active || m.status !== 'not_started');
   const confirmedCount = view.filter((m) => m.status === 'confirmed').length;
   const pendingCount = view.filter((m) => m.status === 'pending').length;
 
@@ -74,8 +76,9 @@ export default function Modules({ token, data, onSaved, welcome }) {
             {def.fields.filter((f) => !f.showIf || f.showIf(form)).map((f) => <Field key={f.key} f={f} v={form[f.key]} set={(v) => set(f.key, v)} guests={Number(form.guests) || Number(view[0]?.confirmed?.guests) || 0} />)}
             <div className="spread" style={{ marginTop: 18 }}>
               {cur.status !== 'not_started' ? <button className="btn ghost sm" onClick={() => { setEditing(false); setForm(initial); setMsg(null); }} disabled={busy}>Cancel</button> : <span />}
-              <button className="btn" onClick={send} disabled={busy}>{busy ? <><span className="spinner" /> Sending…</> : 'Send to my coordinator'}</button>
+              <button className="btn" onClick={send} disabled={busy}>{busy ? <><span className="spinner" /> {lastToSend ? 'Writing your guide…' : 'Sending…'}</> : 'Send to my coordinator'}</button>
             </div>
+            {busy && lastToSend && <div className="okbox" role="status" style={{ marginTop: 14 }}>Writing your planning guide. This takes about 20 seconds.</div>}
           </div>
         ) : (
           <div className="msummary">
